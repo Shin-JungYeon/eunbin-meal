@@ -10,10 +10,18 @@ import {Text} from '@astryxdesign/core/Text';
 import {Icon} from '@astryxdesign/core/Icon';
 import {IconButton} from '@astryxdesign/core/IconButton';
 import {Tab, TabList} from '@astryxdesign/core/TabList';
-import {CalendarDaysIcon, ShoppingBagIcon, Cog6ToothIcon, SunIcon, MoonIcon} from '@heroicons/react/24/outline';
+import {
+  CalendarDaysIcon,
+  ShoppingBagIcon,
+  BookOpenIcon,
+  Cog6ToothIcon,
+  SunIcon,
+  MoonIcon,
+} from '@heroicons/react/24/outline';
 import {
   CalendarDaysIcon as CalendarDaysSolid,
   ShoppingBagIcon as ShoppingBagSolid,
+  BookOpenIcon as BookOpenSolid,
   Cog6ToothIcon as Cog6ToothSolid,
 } from '@heroicons/react/24/solid';
 import {useThemeMode} from '@/components/Providers';
@@ -32,6 +40,13 @@ const TABS = [
     subtitle: '냉장고 재료와 못 먹는 재료',
     icon: ShoppingBagIcon,
     selectedIcon: ShoppingBagSolid,
+  },
+  {
+    href: '/recipes',
+    label: '참고 레시피',
+    subtitle: '직접 추가한 레시피 모음',
+    icon: BookOpenIcon,
+    selectedIcon: BookOpenSolid,
   },
   {
     href: '/settings',
