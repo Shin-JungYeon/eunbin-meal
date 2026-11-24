@@ -1,0 +1,93 @@
+import {createLocalStore} from './local-store';
+import type {ExtractedRecipe, ReferenceRecipeRequest, ReferenceRecipeResponse, SourceType} from './reference-recipe-schema';
+
+// 참고 레시피: 사용자가 준 자료(글·사진·링크·유튜브)에서 뽑아낸 레시피를 이 기기에 저장해 둔다.
+
+export const MAX_REFERENCE_RECIPES = 100;
+export const MAX_PROMPT_RECIPES = 15;
+
+export type ReferenceRecipeEntry = {
+  id: string;
+  createdAt: string;
+  sourceType: SourceType;
+  sourceText?: string;
+  sourceUrl?: string;
+  imageDataUrls?: string[];
+  userNote?: string;
+  extracted: ExtractedRecipe;
+};
+
+// 향후 DB 연동 대비: 이 스토어는 모듈 밖으로 내보내지 않고, 아래 함수들을 통해서만 접근한다.
+const referenceRecipeStore = createLocalStore<Record<string, ReferenceRecipeEntry>>(
+  'eunbin-meal:reference-recipes:v1',
+  {},
+  raw => (raw && typeof raw === 'object' ? (raw as Record<string, ReferenceRecipeEntry>) : {}),
+);
+
+/** 최신순(만든 시각이 늦은 것부터)으로 정렬한다 */
+export function sortByRecency(entries: ReferenceRecipeEntry[]): ReferenceRecipeEntry[] {
+  return [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** 최신 max개만 남긴다(오래된 것부터 잘림), 최신순으로 돌려준다 */
+export function capEntries(entries: ReferenceRecipeEntry[], max: number): ReferenceRecipeEntry[] {
+  return sortByRecency(entries).slice(0, max);
+}
+
+/** 프롬프트에 넣을 수 있도록 최신 max개를 {title, summary}로 추려 준다 */
+export function selectForPrompt(
+  entries: ReferenceRecipeEntry[],
+  max: number = MAX_PROMPT_RECIPES,
+): {title: string; summary: string}[] {
+  return capEntries(entries, max).map(e => ({title: e.extracted.title, summary: e.extracted.summary}));
+}
+
+/** 저장된 참고 레시피를 최신순으로 돌려준다 */
+export function useReferenceRecipes(): ReferenceRecipeEntry[] {
+  const [record] = referenceRecipeStore.useValue();
+  return sortByRecency(Object.values(record));
+}
+
+/** 자료를 보내 레시피를 추출하고, 성공하면 이 기기에 저장한다 */
+export async function addReferenceRecipe(input: ReferenceRecipeRequest): Promise<void> {
+  const res = await fetch('/api/reference-recipe', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(input),
+  });
+  const data = (await res.json().catch(() => null)) as ReferenceRecipeResponse | null;
+  if (!data || !data.ok) throw new Error(data?.error ?? `참고 레시피를 가져오지 못했어요 (${res.status}).`);
+
+  const entry: ReferenceRecipeEntry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    createdAt: new Date().toISOString(),
+    sourceType: input.sourceType,
+    sourceText: input.sourceType === 'text' ? input.text : undefined,
+    sourceUrl: input.sourceType === 'link' || input.sourceType === 'youtube' ? input.url : undefined,
+    imageDataUrls: input.sourceType === 'image' ? input.imageDataUrls : undefined,
+    userNote: input.note,
+    extracted: data.recipe,
+  };
+
+  const current = referenceRecipeStore.read();
+  const next = capEntries([...Object.values(current), entry], MAX_REFERENCE_RECIPES);
+  referenceRecipeStore.write(Object.fromEntries(next.map(e => [e.id, e])));
+}
+
+/** 참고 레시피 하나를 지운다 */
+export function deleteReferenceRecipe(id: string): void {
+  const next = {...referenceRecipeStore.read()};
+  delete next[id];
+  referenceRecipeStore.write(next);
+}
+
+/** 프롬프트에 넣을 참고 레시피 목록을 읽는다(컴포넌트 밖에서도 쓸 수 있게) */
+export function readReferenceRecipesForPrompt(): {title: string; summary: string}[] {
+  return selectForPrompt(Object.values(referenceRecipeStore.read()));
+}
+
+/** 프롬프트에 넣을 참고 레시피 목록을 구독한다 */
+export function useReferenceRecipesForPrompt(): {title: string; summary: string}[] {
+  const [record] = referenceRecipeStore.useValue();
+  return selectForPrompt(Object.values(record));
+}
