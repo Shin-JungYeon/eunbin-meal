@@ -41,6 +41,8 @@ export async function resizeImageToDataUrl(
   if (!context) {
     throw new Error("캔버스를 초기화할 수 없습니다.");
   }
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, width, height);
   context.drawImage(image, 0, 0, width, height);
 
   return canvas.toDataURL("image/jpeg", quality);
