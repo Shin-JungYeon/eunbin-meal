@@ -87,6 +87,7 @@ export const MealPlanRequestSchema = z.object({
         .max(MAX_MEALS_PER_WEEK),
     })
     .optional(),
+  referenceRecipes: z.array(z.object({title: shortText, summary: z.string().max(200)})).max(15).optional().default([]),
 });
 
 export type MealPlanRequest = z.infer<typeof MealPlanRequestSchema>;

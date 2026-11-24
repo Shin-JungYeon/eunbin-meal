@@ -5,6 +5,7 @@ import {ingredientsStore} from './ingredients';
 import {toLocalIso} from './age';
 import type {DayPlan} from './sample-data';
 import {WEEKDAYS, type MealPlanRequest, type MealPlanResponse, type SlotKey, type Weekday} from './meal-plan-schema';
+import {readReferenceRecipesForPrompt} from './reference-recipe';
 
 export type GeneratedPlan = {
   days: DayPlan[];
@@ -52,6 +53,7 @@ function buildBaseRequest(today: string): MealPlanRequest {
       extraNote: settings.extraNote,
     },
     ingredients: ingredientsStore.read(),
+    referenceRecipes: readReferenceRecipesForPrompt(),
   };
 }
 

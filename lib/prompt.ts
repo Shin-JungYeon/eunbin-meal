@@ -58,6 +58,7 @@ export function buildMealPrompt(
   settings: Settings,
   months: number | null,
   ingredients?: PromptIngredients,
+  referenceRecipes?: {title: string; summary: string}[],
 ): string[] {
   const name = settings.childName.trim() || '아이';
   const lines: string[] = [];
@@ -91,6 +92,11 @@ export function buildMealPrompt(
 
   const note = settings.extraNote.trim();
   if (note) lines.push(`추가 요청: ${note}`);
+
+  if (referenceRecipes && referenceRecipes.length > 0) {
+    lines.push('참고 레시피 목록 (가능하면 이 중에서 메뉴를 고르거나 활용해 주세요):');
+    referenceRecipes.forEach(r => lines.push(`- ${r.title}: ${r.summary}`));
+  }
 
   return lines;
 }

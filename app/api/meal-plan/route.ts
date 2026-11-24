@@ -89,7 +89,7 @@ export async function POST(request: Request) {
 
   const settings = parseSettings(body.settings);
   const months = settings.birthDate ? ageInMonths(settings.birthDate, body.today) : null;
-  const baseLines = buildMealPrompt(settings, months, body.ingredients);
+  const baseLines = buildMealPrompt(settings, months, body.ingredients, body.referenceRecipes);
   const {regenerate} = body;
 
   try {
