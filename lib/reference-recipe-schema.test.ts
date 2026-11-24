@@ -40,6 +40,24 @@ describe('ReferenceRecipeRequestSchema', () => {
   it('rejects a youtube source with no url', () => {
     expect(() => ReferenceRecipeRequestSchema.parse({sourceType: 'youtube'})).toThrow();
   });
+
+  it('rejects a non-http(s) url for a link source', () => {
+    expect(() =>
+      ReferenceRecipeRequestSchema.parse({sourceType: 'link', url: 'javascript:alert(1)'}),
+    ).toThrow();
+  });
+
+  it('rejects a non-http(s) url for a youtube source', () => {
+    expect(() =>
+      ReferenceRecipeRequestSchema.parse({sourceType: 'youtube', url: 'ftp://example.com/video'}),
+    ).toThrow();
+  });
+
+  it('accepts a valid https url for a link source', () => {
+    expect(() =>
+      ReferenceRecipeRequestSchema.parse({sourceType: 'link', url: 'https://example.com/recipe'}),
+    ).not.toThrow();
+  });
 });
 
 describe('ExtractedRecipeSchema', () => {

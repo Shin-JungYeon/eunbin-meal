@@ -33,16 +33,21 @@ export function createLocalStore<T>(key: string, fallback: T, parse: (raw: unkno
     return cached;
   }
 
-  function write(next: T) {
+  /** localStorage에 저장한다. 메모리 값은 항상 갱신되고, 실제 저장 성공 여부를 boolean으로 돌려준다
+   *  (예: 용량 초과로 QuotaExceededError가 나면 false). 호출자가 반환값을 무시해도 기존처럼 동작한다. */
+  function write(next: T): boolean {
     cached = next;
+    let persisted = true;
     try {
       const raw = JSON.stringify(next);
       localStorage.setItem(key, raw);
       cachedRaw = raw;
     } catch {
       // 저장 실패 시에도 이번 세션 동안은 메모리 값으로 동작
+      persisted = false;
     }
     listeners.forEach(listener => listener());
+    return persisted;
   }
 
   function subscribe(listener: () => void) {

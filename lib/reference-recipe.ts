@@ -40,14 +40,20 @@ export function capEntries(entries: ReferenceRecipeEntry[], max: number): Refere
 const PROMPT_TITLE_MAX = 80;
 const PROMPT_SUMMARY_MAX = 200;
 
+/** 연속된 공백/줄바꿈을 한 칸으로 합친다. 여러 줄짜리 AI 추출 요약이 `- title: summary` 한 줄짜리
+ *  프롬프트 불릿 형식(lib/prompt.ts)을 깨뜨리지 않도록, 길이를 자르기 전에 먼저 적용한다. */
+function collapseWhitespace(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
 /** 프롬프트에 넣을 수 있도록 최신 max개를 {title, summary}로 추려 준다 */
 export function selectForPrompt(
   entries: ReferenceRecipeEntry[],
   max: number = MAX_PROMPT_RECIPES,
 ): {title: string; summary: string}[] {
   return capEntries(entries, max).map(e => ({
-    title: e.extracted.title.slice(0, PROMPT_TITLE_MAX),
-    summary: e.extracted.summary.slice(0, PROMPT_SUMMARY_MAX),
+    title: collapseWhitespace(e.extracted.title).slice(0, PROMPT_TITLE_MAX),
+    summary: collapseWhitespace(e.extracted.summary).slice(0, PROMPT_SUMMARY_MAX),
   }));
 }
 
@@ -80,7 +86,10 @@ export async function addReferenceRecipe(input: ReferenceRecipeRequest): Promise
 
   const current = referenceRecipeStore.read();
   const next = capEntries([...Object.values(current), entry], MAX_REFERENCE_RECIPES);
-  referenceRecipeStore.write(Object.fromEntries(next.map(e => [e.id, e])));
+  const persisted = referenceRecipeStore.write(Object.fromEntries(next.map(e => [e.id, e])));
+  if (!persisted) {
+    throw new Error('저장 공간이 부족해요. 사진이 있는 참고 레시피를 몇 개 지워 주세요.');
+  }
 }
 
 /** 참고 레시피 하나를 지운다 */

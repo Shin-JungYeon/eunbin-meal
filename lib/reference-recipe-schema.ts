@@ -11,6 +11,24 @@ const MAX_TOTAL_IMAGE_CHARS = 4_000_000;
 
 const noteField = z.string().max(300).optional();
 
+/** http(s) URL만 허용한다 (SSRF 방지: javascript:/file:/내부망 스킴 등을 서버가 그대로 fetch하지 않도록). */
+const httpUrlField = z
+  .string()
+  .min(1)
+  .max(500)
+  .url()
+  .refine(
+    (url) => {
+      try {
+        const protocol = new URL(url).protocol;
+        return protocol === 'http:' || protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    {message: 'http 또는 https로 시작하는 URL만 사용할 수 있어요.'},
+  );
+
 const TextRequestSchema = z.object({
   sourceType: z.literal('text'),
   text: z.string().min(1).max(4000),
@@ -30,13 +48,13 @@ const ImageRequestSchema = z
 
 const LinkRequestSchema = z.object({
   sourceType: z.literal('link'),
-  url: z.string().min(1).max(500),
+  url: httpUrlField,
   note: noteField,
 });
 
 const YoutubeRequestSchema = z.object({
   sourceType: z.literal('youtube'),
-  url: z.string().min(1).max(500),
+  url: httpUrlField,
   note: noteField,
 });
 

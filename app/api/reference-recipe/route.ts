@@ -27,6 +27,7 @@ const SYSTEM_PROMPT = `당신은 한국 가정의 영유아 식사를 돕는 요
 - 여러 장의 사진이 함께 오면 한 레시피의 여러 부분(재료 사진, 조리 과정 사진 등)으로 보고 하나로 정리합니다.`;
 
 type ImageMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+const ALLOWED_IMAGE_MEDIA_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
 async function buildContent(
   input: ReferenceRecipeRequest,
@@ -50,6 +51,9 @@ async function buildContent(
       try {
         imageBlocks = input.imageDataUrls.map((dataUrl) => {
           const {mediaType, data} = parseDataUrl(dataUrl);
+          if (!ALLOWED_IMAGE_MEDIA_TYPES.includes(mediaType)) {
+            throw new Error(`지원하지 않는 이미지 형식이에요: ${mediaType}`);
+          }
           return {
             type: 'image',
             source: {type: 'base64', media_type: mediaType as ImageMediaType, data},

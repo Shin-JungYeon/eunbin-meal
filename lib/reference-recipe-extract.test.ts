@@ -1,5 +1,5 @@
-import {describe, expect, it, vi} from 'vitest';
-import {extractMetaTagContent, fetchLinkText, parseDataUrl, stripHtmlToText} from './reference-recipe-extract';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {extractMetaTagContent, fetchLinkText, fetchYoutubeMetadata, parseDataUrl, stripHtmlToText} from './reference-recipe-extract';
 
 describe('stripHtmlToText', () => {
   it('removes script/style and tags, collapses whitespace', () => {
@@ -44,7 +44,64 @@ describe('parseDataUrl', () => {
   });
 });
 
+describe('fetchLinkText response size cap', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('rejects a response whose Content-Length exceeds the size cap', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('short body', {status: 200, headers: {'content-length': '999999999'}})),
+    );
+    await expect(fetchLinkText('https://example.com')).rejects.toThrow();
+  });
+});
+
+describe('fetchYoutubeMetadata host check', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('skips the og:description fetch for a non-youtube host, only calling fetch for oEmbed', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('oembed')) {
+        return new Response(JSON.stringify({title: '제목'}), {status: 200});
+      }
+      throw new Error('og:description fetch should not be called for a non-youtube host');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await fetchYoutubeMetadata('https://evil.example.com/watch?v=xyz');
+
+    expect(result).toEqual({title: '제목', description: null});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('still fetches og:description for a real youtube.com url', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes('oembed')) {
+        return new Response(JSON.stringify({title: '제목'}), {status: 200});
+      }
+      return new Response('<meta property="og:description" content="설명">', {status: 200});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await fetchYoutubeMetadata('https://www.youtube.com/watch?v=xyz');
+
+    expect(result).toEqual({title: '제목', description: '설명'});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('fetchLinkText timeout', () => {
+  // 중간 assertion이 실패해도 fake timer/stub된 fetch가 다음 테스트로 새어 나가지 않도록,
+  // 정리는 테스트 본문이 아니라 항상 실행되는 afterEach에 둔다.
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
   it('rejects if the fetch never resolves within the timeout', async () => {
     vi.useFakeTimers();
     vi.stubGlobal(
@@ -55,7 +112,5 @@ describe('fetchLinkText timeout', () => {
     const assertion = expect(pending).rejects.toThrow();
     await vi.advanceTimersByTimeAsync(10_001);
     await assertion;
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
   });
 });
