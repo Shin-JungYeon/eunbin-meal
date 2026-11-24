@@ -80,6 +80,13 @@ export function AddReferenceRecipeDialog({isOpen, onOpenChange, onAdded}: Props)
 
   const imageUrls = useImagePreviewUrls(images);
 
+  // 소스 타입이 바뀌면 링크/유튜브/사진 탭이 공유하는 url, note를 비워 이전 탭 값이 새 탭으로 섞여 들어가지 않게 한다
+  const handleSourceTypeChange = (next: SourceType) => {
+    setSourceType(next);
+    setUrl('');
+    setNote('');
+  };
+
   const resetFields = () => {
     setSourceType('text');
     setText('');
@@ -148,7 +155,7 @@ export function AddReferenceRecipeDialog({isOpen, onOpenChange, onAdded}: Props)
               <SegmentedControl
                 label="참고 레시피 소스"
                 value={sourceType}
-                onChange={value => setSourceType(value as SourceType)}
+                onChange={value => handleSourceTypeChange(value as SourceType)}
                 layout="fill"
               >
                 {SOURCE_TYPES.map(type => (
