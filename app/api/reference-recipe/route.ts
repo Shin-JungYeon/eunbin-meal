@@ -41,8 +41,11 @@ async function buildContent(
     }
 
     case 'image': {
-      const instruction =
+      let instruction =
         '다음 사진을 보고 레시피를 정리해 주세요. 여러 장이 함께 오면 한 레시피의 여러 부분(재료 사진, 조리 과정 사진 등)입니다.';
+      if (input.note) {
+        instruction += `\n보호자 메모: ${input.note}`;
+      }
       const imageBlocks: Anthropic.Beta.Messages.BetaContentBlockParam[] = input.imageDataUrls.map((dataUrl) => {
         const {mediaType, data} = parseDataUrl(dataUrl);
         return {
@@ -59,6 +62,9 @@ async function buildContent(
         linkText = await fetchLinkText(input.url);
       } catch {
         return errorJson(502, '페이지를 가져오지 못했어요. 메모를 직접 입력해 텍스트로 추가해 보세요.');
+      }
+      if (input.note) {
+        linkText += `\n보호자 메모: ${input.note}`;
       }
       return [{type: 'text', text: linkText}];
     }
