@@ -46,13 +46,18 @@ async function buildContent(
       if (input.note) {
         instruction += `\n보호자 메모: ${input.note}`;
       }
-      const imageBlocks: Anthropic.Beta.Messages.BetaContentBlockParam[] = input.imageDataUrls.map((dataUrl) => {
-        const {mediaType, data} = parseDataUrl(dataUrl);
-        return {
-          type: 'image',
-          source: {type: 'base64', media_type: mediaType as ImageMediaType, data},
-        };
-      });
+      let imageBlocks: Anthropic.Beta.Messages.BetaContentBlockParam[];
+      try {
+        imageBlocks = input.imageDataUrls.map((dataUrl) => {
+          const {mediaType, data} = parseDataUrl(dataUrl);
+          return {
+            type: 'image',
+            source: {type: 'base64', media_type: mediaType as ImageMediaType, data},
+          };
+        });
+      } catch {
+        return errorJson(400, '이미지 형식을 읽을 수 없어요. 다시 선택해 주세요.');
+      }
       return [{type: 'text', text: instruction}, ...imageBlocks];
     }
 
