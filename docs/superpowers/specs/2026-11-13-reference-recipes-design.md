@@ -39,6 +39,10 @@
   일관성).
 - 새 컴포넌트는 AGENTS.md의 Astryx 워크플로를 따른다: `<div>` 금지, 레이아웃/간격은
   컴포넌트가 처리, 색은 토큰만, 새 화면은 템플릿에서 시작.
+- 프로젝트에 자동화 테스트가 없었는데, 이번에 vitest를 새로 도입하기로 했다(사용자 결정).
+  zod 스키마, 프롬프트 조립, HTML/메타 텍스트 추출처럼 순수 함수만 자동 테스트로 덮고,
+  localStorage·네트워크·Claude 호출·UI 컴포넌트는 기존처럼 수동(브라우저) 확인으로
+  검증한다.
 
 ## 검토한 접근 (사용자와 합의)
 
@@ -91,29 +95,25 @@ type ReferenceRecipeEntry = {
   sourceUrl?: string;       // link/youtube 원본 주소
   imageDataUrls?: string[]; // image 타입, 리사이즈된 데이터 URL 여러 장 (최대 4장)
   userNote?: string;
-  status: 'ready' | 'pending';
-  extracted: ExtractedRecipeSchema | null; // pending일 때 null
+  extracted: ExtractedRecipeSchema; // 저장되는 항목은 항상 추출이 끝난 상태
 }
 ```
 
-**실패한 항목은 목록에 남기지 않는다 (사용자 결정)**: `/api/reference-recipe` 호출이
-실패하면 그 `pending` 항목을 저장소에서 바로 지운다 — `error` 상태를 따로 저장하지
-않는다. 실패 시점에 추가 화면/목록 화면이 열려 있으면 일회성 오류 안내(배너/토스트)만
-보여주고, 사용자는 입력을 다시 해서 새로 추가해야 한다. 이 선택의 결과로 원본 입력은
-보존하지 않는다 — 개인용 저장 규모에서는 다시 입력하는 비용이 작다고 보고 목록을 깨끗하게
-유지하는 쪽을 택했다.
-
-**목록에서 제목 표시 (내 판단으로 확정)**: `pending`(아직 `extracted`가 없는) 항목도
-목록에 한 줄은 보여야 한다. 다음 규칙으로 화면 전용 표시용 제목을 만든다 (별도 필드로
-저장하지 않고 목록/상세 컴포넌트에서 계산):
-- `text`: `sourceText`의 앞부분(예: 20자) + "…"
-- `link`/`youtube`: `sourceUrl`의 호스트명(예: `youtube.com`, `example.com`)
-- `image`: 고정 문구 "사진 레시피" (여러 장이어도 동일)
-
-**pending이 영원히 멈추는 경우 (내 판단으로 확정)**: 탭을 닫거나 새로고침하면 진행 중이던
-요청의 메모리 상태(`inFlight`에 해당하는 것)는 사라지므로, 다음 방문 때 `status:'pending'`
-항목이 끝나지 않은 채로 남아있을 수 있다. 이런 항목은 재시도 버튼 없이 삭제 버튼만
-제공한다 (실패를 목록에 남기지 않기로 한 결정과 일관되게, 다시 시도하려면 새로 추가).
+**추가는 끝날 때까지 기다리는 방식 (사용자 결정, 2차 변경)**: 처음엔 "일단 대기(pending)
+상태로 저장해 목록에 보여주고 background로 계속 진행" 방식을 설계했지만, 실패 항목이
+목록에 남는 문제를 사용자가 지적해서 더 단순한 방식으로 바꿨다 — 추가 다이얼로그가
+`/api/reference-recipe` 응답을 받을 때까지 닫히지 않고 기다리며(지금 "AI로 식단 짜기"
+버튼과 같은 블로킹 방식), **성공했을 때만** 저장소에 기록한다. 그 결과:
+- 저장되는 항목은 항상 `extracted`가 채워진 완성된 레시피뿐이다. `status`/`pending`/
+  `error` 같은 중간 상태를 저장소에 둘 필요가 없다.
+- 실패하면 아무것도 저장되지 않고, 다이얼로그 안에서 바로 에러 배너 + 입력 유지로
+  다시 시도할 수 있다 (아래 "화면" 참고).
+- 기다리는 동안 다이얼로그를 닫지 못하게 막고(다른 블로킹 작업처럼 배경/바깥 클릭·Esc
+  비활성화), "닫지 말고 기다려 주세요" 안내 문구를 보여준다. 추출에 최대 1분 정도 걸릴
+  수 있다는 것도 함께 안내한다(기존 "AI가 식단을 짜고 있어요. 30초~1분 정도…" 문구와
+  같은 톤).
+- 목록에는 완성된 레시피만 있으므로, 표시용 임시 제목이나 "영원히 멈춘 pending" 같은
+  문제가 애초에 생기지 않는다.
 
 ## 서버: `/api/reference-recipe`
 
@@ -147,14 +147,13 @@ type ReferenceRecipeEntry = {
 
 - `referenceRecipeStore = createLocalStore<Record<string, ReferenceRecipeEntry>>(...)`.
 - `useReferenceRecipes()`: 목록(최신순) 반환.
-- `addReferenceRecipe(input)`: id 발급 → `status:'pending'`으로 먼저 저장(화면에 즉시
-  "불러오는 중" 항목이 보이게) → `/api/reference-recipe` 호출 → 성공 시 `extracted` 채우고
-  `status:'ready'`로 갱신, 실패 시 그 항목을 저장소에서 지우고 호출한 쪽에 오류를 던져
-  화면이 배너로 보여주게 한다.
-- `deleteReferenceRecipe(id)`: 사용자가 직접 지우거나, 끝나지 않고 멈춰 있는 `pending`
-  항목을 정리할 때 쓴다.
-- `useReferenceRecipesForPrompt()`: `status==='ready'`인 항목을 최신순으로 최대 15개,
-  `{title, summary}`만 추려 반환 (프롬프트 길이 제한용).
+- `addReferenceRecipe(input): Promise<void>`: `/api/reference-recipe` 호출 → 성공하면
+  그 결과로 완성된 `ReferenceRecipeEntry`(id 발급, `createdAt` 지금 시각)를 저장하고
+  resolve. 실패하면 아무것도 저장하지 않고 reject(에러 메시지) — 호출한
+  `AddReferenceRecipeDialog`가 그대로 받아 다이얼로그 안에 보여준다.
+- `deleteReferenceRecipe(id)`.
+- `useReferenceRecipesForPrompt()`: 최신순으로 최대 15개, `{title, summary}`만 추려
+  반환 (프롬프트 길이 제한용).
 
 이미지는 `AddReferenceRecipeDialog`에서 파일을 받은 즉시(장마다) `<canvas>`로 긴 변
 1024px, JPEG quality 0.75 정도로 리사이즈한 뒤 데이터 URL로 변환해 저장/전송한다 (원본
@@ -212,20 +211,21 @@ type ReferenceRecipeEntry = {
 - **탐색**: `components/AppFrame.tsx`의 `TABS`에 4번째 탭 추가 — `/recipes`, 라벨
   "참고 레시피", 부제 "직접 추가한 레시피 모음", 아이콘은 heroicons에서 책 모양
   (`BookOpenIcon`/`BookOpenIcon` solid) 사용.
-- **목록 페이지** `app/recipes/page.tsx`: 저장된 항목을 최신순 카드/리스트로 보여줌
-  (제목 — `extracted.title`이 있으면 그것, 없으면 위 "목록에서 제목 표시" 규칙으로 만든
-  임시 제목 —, 출처 아이콘, 요약 한 줄, `pending`이면 스피너와 삭제 버튼만). 실패한
-  시도는 목록에 남기지 않고, 실패 순간 화면이 열려 있었다면 배너로 한 번만 알린다.
-  우측 상단/상단에 "레시피 추가" 버튼. 항목을 누르면 상세(다이얼로그 또는 바텀시트,
-  `RecipeDialog`처럼 `useMediaQuery(SHEET_QUERY)`로 분기)에서 제목/요약/재료/단계와,
-  있으면 `note`(추출 한계 안내 — `RecipeDialog`의 `childTips` 배너처럼 info `Banner`로)와
-  `userNote`(사용자 메모, 일반 텍스트)를 보여주고, 원본(이미지는 여러 장이면 가로
-  스크롤/그리드 썸네일 목록, 원문 텍스트, 또는 링크 열기 버튼)과 삭제 버튼을 제공한다.
+- **목록 페이지** `app/recipes/page.tsx`: 저장된(=완성된) 항목을 최신순 카드/리스트로
+  보여줌 (제목 `extracted.title`, 출처 아이콘, 요약 한 줄). 우측 상단/상단에 "레시피
+  추가" 버튼. 항목을 누르면 상세(다이얼로그 또는 바텀시트, `RecipeDialog`처럼
+  `useMediaQuery(SHEET_QUERY)`로 분기)에서 제목/요약/재료/단계와, 있으면 `note`(추출
+  한계 안내 — `RecipeDialog`의 `childTips` 배너처럼 info `Banner`로)와 `userNote`(사용자
+  메모, 일반 텍스트)를 보여주고, 원본(이미지는 여러 장이면 가로 스크롤/그리드 썸네일
+  목록, 원문 텍스트, 또는 링크 열기 버튼)과 삭제 버튼을 제공한다.
 - **추가 다이얼로그** `components/AddReferenceRecipeDialog.tsx`: 소스 타입 4개를 고르는
   탭/세그먼트, 타입별 입력(텍스트: TextArea, 이미지: 파일 선택 여러 장(최대 4장) + 썸네일
-  미리보기·장별 삭제, 링크: URL TextInput, 유튜브: URL TextInput + 메모 TextArea). 제출 시
-  `addReferenceRecipe` 호출, 진행 중 스피너, 실패 시 다이얼로그 안에 에러 배너를 보여주고
-  입력값은 그대로 남겨 바로 다시 제출해볼 수 있게 한다 (저장소에는 실패가 남지 않음).
+  미리보기·장별 삭제, 링크: URL TextInput, 유튜브: URL TextInput + 메모 TextArea). 제출
+  시 `addReferenceRecipe` 호출, 응답을 받을 때까지 다이얼로그를 닫을 수 없게 하고
+  스피너와 "닫지 말고 기다려 주세요. AI가 레시피를 정리하고 있어요. 최대 1분 정도 걸릴
+  수 있어요." 안내를 보여준다. 성공하면 자동으로 닫히고 목록에 새 항목이 보인다. 실패
+  시 다이얼로그는 열린 채로 에러 배너를 보여주고 입력값은 그대로 남겨 바로 다시
+  시도할 수 있게 한다.
 - 정확한 컴포넌트 선정은 AGENTS.md 워크플로에 따라 구현 시 `astryx search`/`astryx
   component`로 확인한다 (탭 전환, 파일 입력에 맞는 Astryx 컴포넌트 확인 필요 — 설계
   시점에는 존재를 가정만 함).
