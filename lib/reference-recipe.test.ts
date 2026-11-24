@@ -36,4 +36,15 @@ describe('selectForPrompt', () => {
     const entries = Array.from({length: 20}, (_, i) => mk(`2026-01-${String(i + 1).padStart(2, '0')}`));
     expect(selectForPrompt(entries)).toHaveLength(15);
   });
+
+  it('clamps an unbounded title/summary to 80/200 chars so MealPlanRequestSchema never rejects it', () => {
+    const longTitle = '제'.repeat(100);
+    const longSummary = '요'.repeat(250);
+    const entries = [mk('2026-01-01', {title: longTitle, summary: longSummary})];
+    const [result] = selectForPrompt(entries, 10);
+    expect(result.title).toBe(longTitle.slice(0, 80));
+    expect(result.title.length).toBe(80);
+    expect(result.summary).toBe(longSummary.slice(0, 200));
+    expect(result.summary.length).toBe(200);
+  });
 });

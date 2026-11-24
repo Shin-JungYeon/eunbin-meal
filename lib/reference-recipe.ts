@@ -34,12 +34,21 @@ export function capEntries(entries: ReferenceRecipeEntry[], max: number): Refere
   return sortByRecency(entries).slice(0, max);
 }
 
+// ExtractedRecipeSchema(title/summary)에는 길이 제한이 없지만, MealPlanRequestSchema.referenceRecipes는
+// title 80자/summary 200자로 제한한다. 여기서 잘라 두지 않으면 긴 AI 추출 제목/요약 하나 때문에
+// 식단 생성 요청 전체가 스키마 검증에서 실패한다.
+const PROMPT_TITLE_MAX = 80;
+const PROMPT_SUMMARY_MAX = 200;
+
 /** 프롬프트에 넣을 수 있도록 최신 max개를 {title, summary}로 추려 준다 */
 export function selectForPrompt(
   entries: ReferenceRecipeEntry[],
   max: number = MAX_PROMPT_RECIPES,
 ): {title: string; summary: string}[] {
-  return capEntries(entries, max).map(e => ({title: e.extracted.title, summary: e.extracted.summary}));
+  return capEntries(entries, max).map(e => ({
+    title: e.extracted.title.slice(0, PROMPT_TITLE_MAX),
+    summary: e.extracted.summary.slice(0, PROMPT_SUMMARY_MAX),
+  }));
 }
 
 /** 저장된 참고 레시피를 최신순으로 돌려준다 */
