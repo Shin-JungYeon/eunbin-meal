@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+  HouseholdImportRequestSchema,
   HouseholdIngredientsBodySchema,
   HouseholdJoinRequestSchema,
   HouseholdMealPlanBodySchema,
@@ -72,5 +73,22 @@ describe('HouseholdRecipeCacheBodySchema', () => {
       },
     };
     expect(HouseholdRecipeCacheBodySchema.safeParse(body).success).toBe(true);
+  });
+});
+
+describe('HouseholdImportRequestSchema', () => {
+  const importBody = {
+    settings: {childName: '은빈', birthDate: '2025-03-15', conditions: [{id: 'a', label: 'b'}], extraNote: ''},
+    ingredients: {fridge: ['당근'], avoid: ['땅콩'], pantry: ['소금']},
+    mealPlan: null,
+    referenceRecipes: [],
+    recipeCache: {},
+  };
+  it('accepts a well-formed full import body with null mealPlan and empty collections', () => {
+    expect(HouseholdImportRequestSchema.safeParse(importBody).success).toBe(true);
+  });
+  it('rejects the whole body when a nested birthDate is malformed', () => {
+    const body = {...importBody, settings: {...importBody.settings, birthDate: 'not-a-date'}};
+    expect(HouseholdImportRequestSchema.safeParse(body).success).toBe(false);
   });
 });
