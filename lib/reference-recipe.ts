@@ -119,7 +119,10 @@ export async function addReferenceRecipe(input: ReferenceRecipeRequest): Promise
     throw new Error(saveData?.error ?? `참고 레시피를 저장하지 못했어요 (${saveRes.status}).`);
   }
 
-  cache = {...cache, [saveData.entry.id]: saveData.entry};
+  // 서버(POST 라우트)가 가족당 MAX_REFERENCE_RECIPES개를 넘으면 가장 오래된 것부터 지우므로,
+  // 캐시도 같은 규칙으로 맞춰 둔다(다음 부트스트랩을 기다리지 않고 화면이 서버와 일치하도록).
+  const capped = capEntries([...Object.values(cache), saveData.entry], MAX_REFERENCE_RECIPES);
+  cache = Object.fromEntries(capped.map(e => [e.id, e]));
   notify();
 }
 

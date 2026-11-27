@@ -14,14 +14,15 @@ import type {
   HouseholdReferenceRecipeBody,
   HouseholdSettingsBody,
 } from '@/lib/household-schema';
+import {isRealCalendarDate} from '@/lib/household-schema';
 import {errorJson, requireHousehold} from '@/lib/household-server';
 import {DEFAULT_SETTINGS} from '@/lib/prompt';
 import type {AiRecipe} from '@/lib/recipe-schema';
 import {SAMPLE_AVOID, SAMPLE_FRIDGE} from '@/lib/sample-data';
 import {DEFAULT_PANTRY} from '@/lib/shopping';
 
-// lib/ingredients.ts는 모듈 최상단에서 createLocalStore(...)를 호출하고, 그 의존 체인(lib/local-store.ts)이
-// useSyncExternalStore를 import한다 — 이 라우트(서버 전용)에서 그 파일을 import하면 Next.js가
+// lib/ingredients.ts는 모듈 최상단에서 createSyncedStore(...)를 호출하고, 그 의존 체인(lib/synced-store.ts)이
+// useSyncExternalStore/useCallback을 import한다 — 이 라우트(서버 전용)에서 그 파일을 import하면 Next.js가
 // "React Server Component에서 클라이언트 전용 훅을 쓸 수 없다"며 빌드를 막는다. 그래서 DEFAULT_INGREDIENTS를
 // 직접 import하는 대신, lib/ingredients.ts의 DEFAULT_INGREDIENTS와 같은 모양을 그 구성 요소
 // (SAMPLE_FRIDGE/SAMPLE_AVOID/DEFAULT_PANTRY, 둘 다 React 의존이 없는 모듈)로 그대로 재구성한다.
@@ -34,8 +35,6 @@ const DEFAULT_INGREDIENTS: HouseholdIngredientsBody = {
 // 가족의 현재 데이터 전체를 한 번에 돌려주는 부트스트랩 라우트.
 // 응답 모양(HouseholdBootstrapResponse)은 Task 16의 lib/household-bootstrap.ts가 그대로 소비한다.
 
-const TODAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 export async function GET(request: Request) {
   const household = await requireHousehold(request);
   if (!household) {
@@ -43,7 +42,7 @@ export async function GET(request: Request) {
   }
 
   const today = new URL(request.url).searchParams.get('today');
-  if (!today || !TODAY_RE.test(today)) {
+  if (!today || !isRealCalendarDate(today)) {
     return errorJson(400, 'today 날짜 형식이 올바르지 않아요.');
   }
   const weekStart = toLocalIso(mondayOf(today));

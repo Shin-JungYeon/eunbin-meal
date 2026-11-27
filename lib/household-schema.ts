@@ -5,10 +5,27 @@ import {WEEKDAYS} from './meal-plan-schema';
 
 // 가족 공유(household) API의 요청 본문 모양. 필드·길이 상한은 meal-plan-schema.ts와 맞춘다.
 
-const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const DATE_SHAPE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * YYYY-MM-DD 모양이면서 실제 달력에 있는 날짜인지 확인한다. 정규식만으로는 "2026-13-99"나
+ * "2026-02-30"도 통과하는데, 이런 값이 Postgres `date` 컬럼(예: household_meal_plans.week_start)에
+ * 들어가면 zod는 통과해도 insert에서 DB 에러(500)로 터진다. 그래서 Date로 왕복해 같은 문자열이
+ * 나오는지 비교한다. zod 본문이 아닌 쿼리 파라미터(bootstrap의 today)도 이 함수를 직접 쓴다.
+ */
+export function isRealCalendarDate(dateStr: string): boolean {
+  if (!DATE_SHAPE_RE.test(dateStr)) return false;
+  const date = new Date(`${dateStr}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return false;
+  return date.toISOString().slice(0, 10) === dateStr;
+}
+
+const dateString = z.string().regex(DATE_SHAPE_RE).refine(isRealCalendarDate, {message: '존재하지 않는 날짜예요'});
 
 const MAX_SIDES = 6;
-const MAX_REFERENCE_RECIPES = 100;
+// lib/reference-recipe.ts의 MAX_REFERENCE_RECIPES와 같은 값. 그 파일은 React에 의존해서 서버 라우트가
+// import할 수 없으므로, 서버(import/reference-recipes 라우트)는 이 값을 쓴다.
+export const MAX_REFERENCE_RECIPES = 100;
 const MAX_REFERENCE_IMAGES = 4;
 const MAX_IMAGE_CHARS = 1_500_000;
 const MAX_TOTAL_IMAGE_CHARS = 4_000_000;
