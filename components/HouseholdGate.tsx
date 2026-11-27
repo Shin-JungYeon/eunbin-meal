@@ -11,6 +11,7 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {SegmentedControl, SegmentedControlItem} from '@astryxdesign/core/SegmentedControl';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {Banner} from '@astryxdesign/core/Banner';
+import {AlertDialog} from '@astryxdesign/core/AlertDialog';
 
 import {getHouseholdCode, householdFetch, setHouseholdCode} from '@/lib/household-client';
 import {retryBootstrap, startHouseholdSync, useBootstrapStatus} from '@/lib/household-bootstrap';
@@ -93,6 +94,11 @@ function parseRecipeCache(raw: unknown): Record<string, CachedRecipe> {
   return raw && typeof raw === 'object' ? (raw as Record<string, CachedRecipe>) : {};
 }
 
+/** 재료 목록을 서버 상한에 맞춘다: 항목 수는 max개까지, 각 항목은 40자까지 */
+function clampItems(items: string[], max: number): string[] {
+  return items.slice(0, max).map(item => item.slice(0, 40));
+}
+
 /**
  * 이 기기에 (서버 동기화 이전 시절의) 기존 데이터가 남아 있으면 household/import 요청 본문을
  * 만들어 돌려주고, 전부 기본값/빈 상태면 null을 돌려준다(가져오기 생략).
@@ -106,14 +112,20 @@ function buildImportPayload(): HouseholdImportRequest | null {
   const referenceRecipes = Object.values(parseReferenceRecipes(readJson(REFERENCE_RECIPES_KEY)));
   const recipeCache = parseRecipeCache(readJson(RECIPES_KEY));
 
+  // 가져오기는 전부-아니면-전무라(서버 zod 검증에서 필드 하나만 넘쳐도 전체가 400), 오래 쓰면서
+  // 자연스럽게 길어졌을 가능성이 큰 필드는 서버 상한(lib/household-schema.ts)에 맞춰 미리 잘라 보낸다.
   return {
     settings: {
-      childName: settings.childName,
+      childName: settings.childName.slice(0, 40),
       birthDate: settings.birthDate,
-      conditions: settings.conditions.map(({id, label}) => ({id, label})),
-      extraNote: settings.extraNote,
+      conditions: settings.conditions.slice(0, 30).map(({id, label}) => ({id, label})),
+      extraNote: settings.extraNote.slice(0, 300),
     },
-    ingredients,
+    ingredients: {
+      fridge: clampItems(ingredients.fridge, 80),
+      avoid: clampItems(ingredients.avoid, 40),
+      pantry: clampItems(ingredients.pantry, 60),
+    },
     mealPlan: toHouseholdMealPlan(mealPlan),
     referenceRecipes: referenceRecipes.map(entry => ({
       sourceType: entry.sourceType,
@@ -181,6 +193,9 @@ function OnboardingScreen({onReady}: {onReady: OnReady}) {
   const [codeInput, setCodeInput] = useState('');
   const [isJoining, setIsJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  // 이 기기에 예전 데이터가 있을 때 "기존 코드로 참여하기"를 누르면, 그 데이터 대신 가족 데이터를
+  // 보여주게 된다는 걸 먼저 확인받는다(참여 시엔 예전 데이터를 가져오지 않는다).
+  const [isJoinConfirmOpen, setIsJoinConfirmOpen] = useState(false);
 
   async function handleCreate() {
     setCreateError(null);
@@ -221,13 +236,27 @@ function OnboardingScreen({onReady}: {onReady: OnReady}) {
     }
   }
 
-  async function handleJoin() {
+  function handleJoin() {
     const normalized = normalizeHouseholdCode(codeInput);
     if (!normalized) {
       setJoinError('가족 코드를 입력해 주세요.');
       return;
     }
     setJoinError(null);
+    if (hasAnyLegacyData()) {
+      setIsJoinConfirmOpen(true);
+      return;
+    }
+    void join(normalized);
+  }
+
+  function handleConfirmJoin() {
+    setIsJoinConfirmOpen(false);
+    const normalized = normalizeHouseholdCode(codeInput);
+    if (normalized) void join(normalized);
+  }
+
+  async function join(normalized: string) {
     setIsJoining(true);
     try {
       const res = await fetch('/api/household/join', {
@@ -301,6 +330,16 @@ function OnboardingScreen({onReady}: {onReady: OnReady}) {
           </VStack>
         </Card>
       </VStack>
+      <AlertDialog
+        isOpen={isJoinConfirmOpen}
+        onOpenChange={setIsJoinConfirmOpen}
+        title="가족 코드로 연결할까요?"
+        description="이 기기에 저장된 데이터가 있어요. 가족 코드로 연결하면 이 데이터 대신 가족 데이터를 보여드려요. 계속할까요?"
+        actionLabel="연결하기"
+        actionVariant="primary"
+        cancelLabel="취소"
+        onAction={handleConfirmJoin}
+      />
     </Center>
   );
 }
@@ -358,8 +397,8 @@ export function HouseholdGate({children}: {children: ReactNode}) {
       {importFailed && (
         <Banner
           status="warning"
-          title="일부 예전 데이터를 가져오지 못했어요"
-          description="이 기기에 저장돼 있던 데이터 중 일부를 새 가족 코드로 옮기지 못했어요."
+          title="예전 데이터를 가져오지 못했어요"
+          description="이 기기에 저장돼 있던 데이터를 새 가족 코드로 옮기지 못했어요."
           container="section"
           isDismissable
           onDismiss={() => setImportFailed(false)}
