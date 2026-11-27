@@ -15,7 +15,7 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {getHouseholdCode, householdFetch, setHouseholdCode} from '@/lib/household-client';
 import {retryBootstrap, startHouseholdSync, useBootstrapStatus} from '@/lib/household-bootstrap';
 import {normalizeHouseholdCode} from '@/lib/household-code';
-import {DEFAULT_SETTINGS, parseSettings} from '@/lib/prompt';
+import {parseSettings} from '@/lib/prompt';
 import {SAMPLE_AVOID, SAMPLE_FRIDGE} from '@/lib/sample-data';
 import {DEFAULT_PANTRY, type Ingredients} from '@/lib/ingredients';
 import type {GeneratedPlan} from '@/lib/meal-plan';
@@ -32,8 +32,23 @@ const INGREDIENTS_KEY = 'eunbin-meal:ingredients:v1';
 const MEAL_PLAN_KEY = 'eunbin-meal:meal-plan:v1';
 const REFERENCE_RECIPES_KEY = 'eunbin-meal:reference-recipes:v1';
 const RECIPES_KEY = 'eunbin-meal:recipes:v1';
+const LEGACY_KEYS = [SETTINGS_KEY, INGREDIENTS_KEY, MEAL_PLAN_KEY, REFERENCE_RECIPES_KEY, RECIPES_KEY];
 
-const DEFAULT_INGREDIENTS: Ingredients = {fridge: SAMPLE_FRIDGE, avoid: SAMPLE_AVOID, pantry: DEFAULT_PANTRY};
+function hasRawKey(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** 5개 키 중 단 하나도 기기에 쓰여 있지 않으면(완전히 새 기기) 가져올 게 없다고 바로 판단한다.
+ *  파싱된 값을 DEFAULT_* 상수와 비교하는 방식은 쓰지 않는다 — 예를 들어 parseSettings(null)의
+ *  birthDate는 null인데 DEFAULT_SETTINGS.birthDate는 '2025-03-15'(샘플 값)라서, 키가 전혀 없는
+ *  새 기기에서도 "기본값과 다르다"고 잘못 판정해 매번 불필요한 import가 발생했었다. */
+function hasAnyLegacyData(): boolean {
+  return LEGACY_KEYS.some(hasRawKey);
+}
 
 function readJson(key: string): unknown {
   try {
@@ -83,22 +98,13 @@ function parseRecipeCache(raw: unknown): Record<string, CachedRecipe> {
  * 만들어 돌려주고, 전부 기본값/빈 상태면 null을 돌려준다(가져오기 생략).
  */
 function buildImportPayload(): HouseholdImportRequest | null {
+  if (!hasAnyLegacyData()) return null;
+
   const settings = parseSettings(readJson(SETTINGS_KEY));
   const ingredients = parseIngredients(readJson(INGREDIENTS_KEY));
   const mealPlan = parseMealPlan(readJson(MEAL_PLAN_KEY));
   const referenceRecipes = Object.values(parseReferenceRecipes(readJson(REFERENCE_RECIPES_KEY)));
   const recipeCache = parseRecipeCache(readJson(RECIPES_KEY));
-
-  const isDefaultSettings = JSON.stringify(settings) === JSON.stringify(DEFAULT_SETTINGS);
-  const isDefaultIngredients = JSON.stringify(ingredients) === JSON.stringify(DEFAULT_INGREDIENTS);
-  const hasData =
-    !isDefaultSettings ||
-    !isDefaultIngredients ||
-    mealPlan !== null ||
-    referenceRecipes.length > 0 ||
-    Object.keys(recipeCache).length > 0;
-
-  if (!hasData) return null;
 
   return {
     settings: {
@@ -164,7 +170,9 @@ function BootstrapErrorScreen() {
   );
 }
 
-function OnboardingScreen({onReady}: {onReady: (code: string) => void}) {
+type OnReady = (code: string, didImportFail?: boolean) => void;
+
+function OnboardingScreen({onReady}: {onReady: OnReady}) {
   const [mode, setMode] = useState<'create' | 'join'>('create');
 
   const [isCreating, setIsCreating] = useState(false);
@@ -185,6 +193,7 @@ function OnboardingScreen({onReady}: {onReady: (code: string) => void}) {
       setHouseholdCode(newCode);
 
       const importPayload = buildImportPayload();
+      let didImportFail = false;
       if (importPayload) {
         try {
           const importRes = await householdFetch('/api/household/import', {
@@ -194,14 +203,17 @@ function OnboardingScreen({onReady}: {onReady: (code: string) => void}) {
           });
           if (!importRes.ok) {
             console.error('[household] 기존 데이터 가져오기 실패', importRes.status);
+            didImportFail = true;
           }
         } catch (e) {
-          // 가져오기가 실패해도 새 가족 코드 자체는 이미 만들어졌으니, 빈 상태로라도 계속 진행한다.
+          // 가져오기가 실패해도 새 가족 코드 자체는 이미 만들어졌으니, 빈 상태로라도 계속 진행한다
+          // (대신 didImportFail을 true로 넘겨 ready 화면에서 사용자에게 배너로 알린다).
           console.error('[household] 기존 데이터 가져오기 실패', e);
+          didImportFail = true;
         }
       }
 
-      onReady(newCode);
+      onReady(newCode, didImportFail);
     } catch (e) {
       setCreateError(toMessage(e, '가족 코드를 만들지 못했어요.'));
     } finally {
@@ -305,6 +317,15 @@ export function HouseholdGate({children}: {children: ReactNode}) {
   const code = newCode ?? storedCode;
   const syncStartedFor = useRef<string | null>(null);
 
+  // "새로 시작하기"에서 가져오기(import)를 시도했는데 실패했으면, ready 화면에서 한 번 배너로
+  // 알려 준다(조용히 데이터가 사라지지 않도록) — 재시도 수단은 없고, 닫으면 그만이다.
+  const [importFailed, setImportFailed] = useState(false);
+
+  function handleReady(readyCode: string, didImportFail?: boolean) {
+    setNewCode(readyCode);
+    if (didImportFail) setImportFailed(true);
+  }
+
   // 코드가 "생긴" 시점(마운트 시 이미 있었거나, 온보딩에서 막 만들었거나)에 정확히 한 번만
   // startHouseholdSync를 호출한다. React Strict Mode가 이 effect를 두 번 실행해도
   // syncStartedFor로 같은 코드에 대해서는 다시 부르지 않는다.
@@ -321,7 +342,7 @@ export function HouseholdGate({children}: {children: ReactNode}) {
   }
 
   if (code === null) {
-    return <OnboardingScreen onReady={setNewCode} />;
+    return <OnboardingScreen onReady={handleReady} />;
   }
 
   if (bootstrapStatus === 'error') {
@@ -332,5 +353,19 @@ export function HouseholdGate({children}: {children: ReactNode}) {
     return <LoadingScreen />;
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {importFailed && (
+        <Banner
+          status="warning"
+          title="일부 예전 데이터를 가져오지 못했어요"
+          description="이 기기에 저장돼 있던 데이터 중 일부를 새 가족 코드로 옮기지 못했어요."
+          container="section"
+          isDismissable
+          onDismiss={() => setImportFailed(false)}
+        />
+      )}
+      {children}
+    </>
+  );
 }
