@@ -22,18 +22,24 @@ type HouseholdBootstrapResponse =
     }
   | {ok: false; error: string};
 
-/** 가족 코드가 없으면 throw. 서버에서 5개 스토어 전체를 받아와 그대로 hydrate한다. 실패하면 throw(스웜프하지 않음) */
+/** 가족 코드가 없으면 throw. 서버에서 5개 스토어 전체를 받아와 hydrate한다(서버에 아직 반영 안 된 로컬 변경이 있는 스토어는 건너뜀). 실패하면 throw(스웜프하지 않음) */
 export async function bootstrapHousehold(): Promise<void> {
   if (!getHouseholdCode()) throw new Error('household 코드가 없어요.');
+
+  // GET을 보내기 전의 각 스토어 write 버전을 찍어 둔다. 응답을 기다리는 사이 사용자가 값을 바꿨다면
+  // 이 응답은 그 변경 이전의 서버 상태일 수 있으므로 hydrate가 그 스토어는 건너뛴다(synced-store.ts 참고).
+  const settingsVersion = settingsStore.snapshotVersion();
+  const ingredientsVersion = ingredientsStore.snapshotVersion();
+  const mealPlanVersion = mealPlanStore.snapshotVersion();
 
   const today = toLocalIso(new Date());
   const res = await householdFetch('/api/household/bootstrap?today=' + today);
   const data = (await res.json().catch(() => null)) as HouseholdBootstrapResponse | null;
   if (!data || !data.ok) throw new Error(data?.error ?? `부트스트랩에 실패했어요 (${res.status}).`);
 
-  settingsStore.hydrate(data.settings);
-  ingredientsStore.hydrate(data.ingredients);
-  mealPlanStore.hydrate(data.mealPlan);
+  settingsStore.hydrate(data.settings, settingsVersion);
+  ingredientsStore.hydrate(data.ingredients, ingredientsVersion);
+  mealPlanStore.hydrate(data.mealPlan, mealPlanVersion);
   hydrateReferenceRecipes(data.referenceRecipes);
   hydrateRecipeCache(data.recipeCache);
 }

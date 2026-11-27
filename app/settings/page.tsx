@@ -63,7 +63,9 @@ export default function SettingsPage() {
           <TextInput
             label="아이 이름"
             value={settings.childName}
-            onChange={childName => update({childName})}
+            // 서버 상한(lib/household-schema.ts: childName 40자)을 넘기면 동기화 PUT이 400으로 실패하므로
+            // 입력 단계에서 자른다(TextInput에는 maxLength prop이 없다)
+            onChange={childName => update({childName: childName.slice(0, 40)})}
             placeholder="예: 은빈"
             hasClear
             width="100%"
