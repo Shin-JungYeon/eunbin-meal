@@ -1,8 +1,8 @@
 import {useCallback, useState} from 'react';
-import {createLocalStore} from './local-store';
+import {createSyncedStore} from './synced-store';
 import {settingsStore} from './settings';
 import {ingredientsStore} from './ingredients';
-import {toLocalIso} from './age';
+import {mondayOf, toLocalIso} from './age';
 import type {DayPlan} from './sample-data';
 import {WEEKDAYS, type MealPlanRequest, type MealPlanResponse, type SlotKey, type Weekday} from './meal-plan-schema';
 import {readReferenceRecipesForPrompt} from './reference-recipe';
@@ -16,23 +16,19 @@ export type GeneratedPlan = {
   createdAt: string;
 };
 
-export const mealPlanStore = createLocalStore<GeneratedPlan | null>(
-  'eunbin-meal:meal-plan:v1',
+export const mealPlanStore = createSyncedStore<GeneratedPlan | null>(
   null,
   raw => {
     const data = raw as GeneratedPlan | null;
     return data && Array.isArray(data.days) && data.days.length === WEEKDAYS.length ? data : null;
   },
+  {put: '/api/household/meal-plan'},
 );
 
-/** 오늘이 속한 주의 월요일 (YYYY-MM-DD) */
-function mondayOf(todayIso: string) {
-  const [y, m, d] = todayIso.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
-  const offset = (date.getDay() + 6) % 7; // 월=0 … 일=6
-  date.setDate(date.getDate() - offset);
-  return date;
-}
+// mondayOf는 lib/age.ts(React 의존 없는 순수 날짜 모듈)에 정의돼 있다 — 서버 전용 라우트에서도
+// 안전하게 import하기 위함(이 파일은 createSyncedStore를 통해 React에 의존하므로, 서버 라우트가
+// 이 파일 자체를 import하면 Next.js가 RSC 빌드 에러를 낸다). 여기서는 기존 호출자를 위해 재노출한다.
+export {mondayOf};
 
 function addDays(date: Date, days: number) {
   const next = new Date(date);

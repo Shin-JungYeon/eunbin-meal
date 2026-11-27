@@ -23,6 +23,15 @@ export function formatAge(months: number) {
   return rest === 0 ? `만 ${years}세` : `만 ${years}세 ${rest}개월`;
 }
 
+/** 오늘이 속한 주의 월요일 */
+export function mondayOf(todayIso: string): Date {
+  const [y, m, d] = todayIso.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const offset = (date.getDay() + 6) % 7; // 월=0 … 일=6
+  date.setDate(date.getDate() - offset);
+  return date;
+}
+
 /** 월령별 일반적인 식단 단계 (참고용 구분) */
 export function feedingStage(months: number) {
   if (months < 4) return {label: '수유기', detail: '이유식 시작 전이에요'};

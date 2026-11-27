@@ -1,4 +1,5 @@
 import {and, eq} from 'drizzle-orm';
+import {mondayOf, toLocalIso} from '@/lib/age';
 import {db} from '@/lib/db/client';
 import {
   householdIngredients,
@@ -35,23 +36,6 @@ const DEFAULT_INGREDIENTS: HouseholdIngredientsBody = {
 
 const TODAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/**
- * 오늘이 속한 주의 월요일 (YYYY-MM-DD).
- * lib/meal-plan.ts의 비공개 mondayOf와 같은 로직의 사본 — 그 함수는 아직 export되지 않아서
- * (Task 13에서 export로 바뀔 예정) 지금은 이 파일에 그대로 복사해 둔다.
- */
-function mondayOf(todayIso: string): string {
-  const [y, m, d] = todayIso.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
-  const offset = (date.getDay() + 6) % 7; // 월=0 … 일=6
-  date.setDate(date.getDate() - offset);
-  // toLocalIso 패턴(lib/age.ts)과 동일하게 로컬 타임존 기준 YYYY-MM-DD로 포맷
-  const yyyy = date.getFullYear();
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
 export async function GET(request: Request) {
   const household = await requireHousehold(request);
   if (!household) {
@@ -62,7 +46,7 @@ export async function GET(request: Request) {
   if (!today || !TODAY_RE.test(today)) {
     return errorJson(400, 'today 날짜 형식이 올바르지 않아요.');
   }
-  const weekStart = mondayOf(today);
+  const weekStart = toLocalIso(mondayOf(today));
 
   const [settingsRows, ingredientsRows, mealPlanRows, referenceRecipeRows, recipeCacheRows] = await Promise.all([
     db.select().from(householdSettings).where(eq(householdSettings.householdId, household.id)),
