@@ -1,4 +1,4 @@
-import {createLocalStore} from './local-store';
+import {createSyncedStore} from './synced-store';
 import {SAMPLE_AVOID, SAMPLE_FRIDGE} from './sample-data';
 import {DEFAULT_PANTRY} from './shopping';
 
@@ -18,9 +18,8 @@ const DEFAULT_INGREDIENTS: Ingredients = {
 const stringList = (value: unknown, fallback: string[]) =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : fallback;
 
-// 재료도 설정처럼 이 기기에 저장해서 AI 식단 짜기에서 바로 쓴다.
-export const ingredientsStore = createLocalStore<Ingredients>(
-  'eunbin-meal:ingredients:v1',
+// 재료도 설정처럼 서버(household)와 동기화해서 AI 식단 짜기에서 바로 쓴다.
+export const ingredientsStore = createSyncedStore<Ingredients>(
   DEFAULT_INGREDIENTS,
   raw => {
     const data = (raw ?? {}) as Partial<Ingredients>;
@@ -31,6 +30,7 @@ export const ingredientsStore = createLocalStore<Ingredients>(
       pantry: stringList(data.pantry, DEFAULT_PANTRY),
     };
   },
+  {put: '/api/household/ingredients'},
 );
 
 export {DEFAULT_PANTRY};
