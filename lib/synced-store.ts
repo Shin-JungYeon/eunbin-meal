@@ -12,6 +12,10 @@ export function createSyncedStore<T>(fallback: T, parse: (raw: unknown) => T, co
   let cached: T = fallback;
   const listeners = new Set<() => void>();
   const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('eunbin-meal-sync:' + config.put) : null;
+  // PUT 순서를 보장하기 위한 체인. write()가 연달아 호출돼도 서버에는 호출 순서대로 도착한다
+  // (그래야 read-modify-write를 하는 settings.ts/ingredients.ts 같은 호출자가 먼저 보낸 변경을
+  // 나중에 보낸 요청이 덮어쓰는 역전을 피할 수 있다).
+  let pendingPut: Promise<void> = Promise.resolve();
 
   function notify() {
     listeners.forEach(listener => listener());
@@ -23,8 +27,28 @@ export function createSyncedStore<T>(fallback: T, parse: (raw: unknown) => T, co
     notify();
   }
 
+  // 스토어는 모듈 생명주기 동안 하나뿐인 싱글톤이므로, 채널 메시지는 구독자(useValue)가
+  // 있든 없든 항상 받아 cached에 반영해야 한다. subscribe() 안에서만 붙이면, 아무 컴포넌트도
+  // 마운트돼 있지 않을 때 온 메시지를 놓쳐 read()가 오래된 값을 돌려주고, 그 상태에서
+  // read-modify-write를 하면 다른 탭의 변경을 덮어쓰게 된다. 그래서 여기서(스토어 생성 시) 한 번만 단다.
+  channel?.addEventListener('message', (e: MessageEvent) => applyIncoming(e.data));
+
   function read(): T {
     return cached;
+  }
+
+  async function putToServer(next: T) {
+    try {
+      const res = await householdFetch(config.put, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(next),
+      });
+      if (!res.ok) throw new Error(`동기화 실패 (${res.status})`);
+      reportSyncSuccess();
+    } catch {
+      reportSyncFailure();
+    }
   }
 
   /** 메모리 캐시를 즉시 갱신한다(항상 성공으로 반환). 다른 탭과 서버에는 비동기로 전파한다 */
@@ -32,19 +56,9 @@ export function createSyncedStore<T>(fallback: T, parse: (raw: unknown) => T, co
     cached = next;
     notify();
     channel?.postMessage(next);
-    void (async () => {
-      try {
-        const res = await householdFetch(config.put, {
-          method: 'PUT',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(next),
-        });
-        if (!res.ok) throw new Error(`동기화 실패 (${res.status})`);
-        reportSyncSuccess();
-      } catch {
-        reportSyncFailure();
-      }
-    })();
+    // 이전 PUT이 아직 끝나지 않았어도 이번 PUT은 그 뒤에 이어 붙여서, 응답이 도착하는 순서가
+    // 요청을 보낸 순서와 어긋나지 않게 한다(먼저 보낸 변경이 나중에 보낸 것 위에 덮어써지는 걸 방지).
+    pendingPut = pendingPut.then(() => putToServer(next));
     return true;
   }
 
@@ -55,11 +69,8 @@ export function createSyncedStore<T>(fallback: T, parse: (raw: unknown) => T, co
 
   function subscribe(listener: () => void) {
     listeners.add(listener);
-    const onMessage = (e: MessageEvent) => applyIncoming(e.data);
-    channel?.addEventListener('message', onMessage);
     return () => {
       listeners.delete(listener);
-      channel?.removeEventListener('message', onMessage);
     };
   }
 
