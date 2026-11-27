@@ -1,15 +1,13 @@
 import {useCallback} from 'react';
-import {createLocalStore} from './local-store';
+import {createSyncedStore} from './synced-store';
 import {DEFAULT_SETTINGS, parseSettings, type Settings} from './prompt';
 
 export * from './prompt';
 
-// 이 기기의 localStorage에 저장 (서버 연동 전까지)
-export const settingsStore = createLocalStore(
-  'eunbin-meal:settings:v1',
-  DEFAULT_SETTINGS,
-  parseSettings,
-);
+// 서버(household)와 동기화되는 설정 스토어
+export const settingsStore = createSyncedStore(DEFAULT_SETTINGS, parseSettings, {
+  put: '/api/household/settings',
+});
 
 export function useSettings() {
   const [settings, set] = settingsStore.useValue();
