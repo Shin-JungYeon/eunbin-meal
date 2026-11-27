@@ -1,6 +1,6 @@
 import {useSyncExternalStore} from 'react';
 import {toLocalIso} from './age';
-import {getHouseholdCode, householdFetch, reportSyncFailure} from './household-client';
+import {getHouseholdCode, householdFetch, reportSyncFailure, reportSyncSuccess} from './household-client';
 import type {CachedRecipe} from './recipe';
 import {hydrateRecipeCache} from './recipe';
 import type {ReferenceRecipeEntry} from './reference-recipe';
@@ -69,22 +69,33 @@ function startRefreshSubscription() {
   if (refreshSubscribed) return;
   refreshSubscribed = true;
   // 포커스 재조회 실패는 "이미 캐시된 값이 있는 상태"에서 벌어지는 일이라 전체 에러로 바꾸지
-  // 않는다 — 배너(reportSyncFailure)만 띄우고 화면은 기존 값을 그대로 보여준다.
+  // 않는다 — 배너(reportSyncFailure)만 띄우고 화면은 기존 값을 그대로 보여준다. 반대로 한 번
+  // 실패해 배너가 떠 있어도 그 다음 재조회가 성공하면 reportSyncSuccess로 꺼준다(synced-store.ts의
+  // write()가 PUT 성공/실패마다 이미 하는 것과 같은 짝).
   onRefresh(() => {
-    bootstrapHousehold().catch(() => reportSyncFailure());
+    bootstrapHousehold().then(reportSyncSuccess, reportSyncFailure);
   });
 }
+
+// startHouseholdSync/retryBootstrap가 겹쳐 호출될 수 있다(예: React StrictMode가 마운트 effect를
+// 두 번 실행하는 경우). 두 호출이 각자 bootstrapHousehold를 실행하면, 먼저 시작한 쪽이 더 늦게
+// 끝나면서 그 결과로 status를 덮어쓸 수 있다 — "나중에 시작한 호출"의 결과만 반영되도록 세대
+// 번호로 추적한다. 순서대로(겹치지 않게) 호출하는 경우엔 항상 자신이 최신 세대이므로 평소처럼 동작한다.
+let generation = 0;
 
 // startHouseholdSync(최초 호출)와 retryBootstrap(에러 상태에서 재시도)은 같은 로직을 쓴다:
 // 로딩으로 바꾸고 bootstrapHousehold를 실행해 성공하면 ready + 포커스 재조회 구독 시작, 실패하면 error.
 function loadAndSetStatus(): void {
+  const myGeneration = ++generation;
   setStatus('loading');
   bootstrapHousehold()
     .then(() => {
+      if (myGeneration !== generation) return; // 그 사이 더 최신 호출이 시작됐으면 이 결과는 무시
       setStatus('ready');
       startRefreshSubscription();
     })
     .catch(() => {
+      if (myGeneration !== generation) return;
       setStatus('error');
     });
 }
