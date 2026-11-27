@@ -9,6 +9,7 @@ import {Heading} from '@astryxdesign/core/Heading';
 import {Text} from '@astryxdesign/core/Text';
 import {Icon} from '@astryxdesign/core/Icon';
 import {IconButton} from '@astryxdesign/core/IconButton';
+import {Banner} from '@astryxdesign/core/Banner';
 import {Tab, TabList} from '@astryxdesign/core/TabList';
 import {
   CalendarDaysIcon,
@@ -25,6 +26,7 @@ import {
   Cog6ToothIcon as Cog6ToothSolid,
 } from '@heroicons/react/24/solid';
 import {useThemeMode} from '@/components/Providers';
+import {useSyncFailed} from '@/lib/household-client';
 
 const TABS = [
   {
@@ -65,9 +67,18 @@ export function AppFrame({children}: {children: ReactNode}) {
   const pathname = usePathname();
   const current = TABS.find(tab => tab.href === pathname) ?? TABS[0];
   const {mode, toggleMode} = useThemeMode();
+  const syncFailed = useSyncFailed();
 
   return (
     <VStack height="100dvh">
+      {syncFailed && (
+        <Banner
+          status="error"
+          title="동기화가 안 됐어요. 네트워크를 확인해 주세요."
+          container="section"
+          collapsible={false}
+        />
+      )}
       <Layout
         height="fill"
         contentWidth={560}
