@@ -10,6 +10,8 @@ const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const MAX_SIDES = 6;
 const MAX_REFERENCE_RECIPES = 100;
 const MAX_REFERENCE_IMAGES = 4;
+const MAX_IMAGE_CHARS = 1_500_000;
+const MAX_TOTAL_IMAGE_CHARS = 4_000_000;
 
 export const HouseholdJoinRequestSchema = z.object({
   code: z.string().min(1).max(32),
@@ -59,7 +61,13 @@ export const HouseholdReferenceRecipeBodySchema = z.object({
   sourceType: z.enum(SOURCE_TYPES),
   sourceText: z.string().max(4000).optional(),
   sourceUrl: z.string().max(500).optional(),
-  imageDataUrls: z.array(z.string()).max(MAX_REFERENCE_IMAGES).optional(),
+  imageDataUrls: z
+    .array(z.string().max(MAX_IMAGE_CHARS))
+    .max(MAX_REFERENCE_IMAGES)
+    .refine((urls) => urls.reduce((sum, url) => sum + url.length, 0) <= MAX_TOTAL_IMAGE_CHARS, {
+      message: '사진 전체 용량이 너무 큽니다',
+    })
+    .optional(),
   userNote: z.string().max(300).optional(),
   extracted: ExtractedRecipeSchema,
 });

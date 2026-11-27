@@ -38,6 +38,14 @@ describe('HouseholdIngredientsBodySchema', () => {
     const body = {fridge: ['당근'], avoid: ['땅콩'], pantry: ['소금']};
     expect(HouseholdIngredientsBodySchema.safeParse(body).success).toBe(true);
   });
+  it('rejects a fridge array over 80 items', () => {
+    const body = {fridge: Array(81).fill('당근'), avoid: [], pantry: []};
+    expect(HouseholdIngredientsBodySchema.safeParse(body).success).toBe(false);
+  });
+  it('rejects an item string over 40 characters', () => {
+    const body = {fridge: ['a'.repeat(41)], avoid: [], pantry: []};
+    expect(HouseholdIngredientsBodySchema.safeParse(body).success).toBe(false);
+  });
 });
 
 describe('HouseholdMealPlanBodySchema', () => {
@@ -61,6 +69,46 @@ describe('HouseholdReferenceRecipeBodySchema', () => {
     };
     expect(HouseholdReferenceRecipeBodySchema.safeParse(body).success).toBe(true);
   });
+  it('rejects a sourceType outside the enum', () => {
+    const body = {
+      sourceType: 'video',
+      sourceText: '레시피 본문',
+      extracted: {title: '제목', summary: '요약', mainIngredients: [], steps: [], note: ''},
+    };
+    expect(HouseholdReferenceRecipeBodySchema.safeParse(body).success).toBe(false);
+  });
+  it('accepts up to 4 images whose total size is within the cap', () => {
+    const body = {
+      sourceType: 'image',
+      imageDataUrls: Array(4).fill('data:image/png;base64,AAAA'),
+      extracted: {title: '제목', summary: '요약', mainIngredients: [], steps: [], note: ''},
+    };
+    expect(HouseholdReferenceRecipeBodySchema.safeParse(body).success).toBe(true);
+  });
+  it('rejects more than 4 images', () => {
+    const body = {
+      sourceType: 'image',
+      imageDataUrls: Array(5).fill('data:image/png;base64,AAAA'),
+      extracted: {title: '제목', summary: '요약', mainIngredients: [], steps: [], note: ''},
+    };
+    expect(HouseholdReferenceRecipeBodySchema.safeParse(body).success).toBe(false);
+  });
+  it('rejects a single image string over 1,500,000 characters', () => {
+    const body = {
+      sourceType: 'image',
+      imageDataUrls: ['x'.repeat(1_500_001)],
+      extracted: {title: '제목', summary: '요약', mainIngredients: [], steps: [], note: ''},
+    };
+    expect(HouseholdReferenceRecipeBodySchema.safeParse(body).success).toBe(false);
+  });
+  it('rejects images whose combined size exceeds 4,000,000 characters', () => {
+    const body = {
+      sourceType: 'image',
+      imageDataUrls: Array(3).fill('x'.repeat(1_400_000)),
+      extracted: {title: '제목', summary: '요약', mainIngredients: [], steps: [], note: ''},
+    };
+    expect(HouseholdReferenceRecipeBodySchema.safeParse(body).success).toBe(false);
+  });
 });
 
 describe('HouseholdRecipeCacheBodySchema', () => {
@@ -73,6 +121,16 @@ describe('HouseholdRecipeCacheBodySchema', () => {
       },
     };
     expect(HouseholdRecipeCacheBodySchema.safeParse(body).success).toBe(true);
+  });
+  it('rejects a recipe missing a required AiRecipe field', () => {
+    const body = {
+      cacheKey: 'menu|sides|stage|avoid',
+      recipe: {
+        cookMinutes: 10, servings: '1인분',
+        ingredients: [], steps: [], childTips: [], sides: [],
+      },
+    };
+    expect(HouseholdRecipeCacheBodySchema.safeParse(body).success).toBe(false);
   });
 });
 
