@@ -3,6 +3,7 @@ import {createSyncedStore} from './synced-store';
 import {settingsStore} from './settings';
 import {ingredientsStore} from './ingredients';
 import {mondayOf, toLocalIso} from './age';
+import {checkedStore} from './shopping-checked';
 import type {DayPlan} from './sample-data';
 import {WEEKDAYS, type MealPlanRequest, type MealPlanResponse, type SlotKey, type Weekday} from './meal-plan-schema';
 import {readReferenceRecipesForPrompt} from './reference-recipe';
@@ -103,6 +104,9 @@ export function useGenerateMealPlan() {
           warnings: data.warnings,
           createdAt: new Date().toISOString(),
         });
+        // 새 식단이라 지난주 장보기 체크 표시는 의미가 없다 (체크하며 냉장고에 넣었던
+        // 재료는 fridge에 남아 있으니, 이번 주에도 필요하면 자동으로 "구매 불필요"로 잡힌다).
+        checkedStore.write([]);
       }),
     [run],
   );
