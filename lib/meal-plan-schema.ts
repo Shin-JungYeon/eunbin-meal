@@ -62,7 +62,6 @@ export const MealPlanRequestSchema = z.object({
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .nullable(),
     conditions: z.array(z.object({id: z.string().max(80), label: z.string().max(120)})).max(30),
-    extraNote: z.string().max(300),
   }),
   ingredients: z.object({
     fridge: z.array(z.string().max(40)).max(80),

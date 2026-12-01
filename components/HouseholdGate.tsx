@@ -119,7 +119,6 @@ function buildImportPayload(): HouseholdImportRequest | null {
       childName: settings.childName.slice(0, 40),
       birthDate: settings.birthDate,
       conditions: settings.conditions.slice(0, 30).map(({id, label}) => ({id, label})),
-      extraNote: settings.extraNote.slice(0, 300),
     },
     ingredients: {
       fridge: clampItems(ingredients.fridge, 80),

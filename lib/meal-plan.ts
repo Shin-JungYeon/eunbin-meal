@@ -46,7 +46,6 @@ function buildBaseRequest(today: string): MealPlanRequest {
       childName: settings.childName,
       birthDate: settings.birthDate,
       conditions: settings.conditions.map(({id, label}) => ({id, label})),
-      extraNote: settings.extraNote,
     },
     ingredients: ingredientsStore.read(),
     referenceRecipes: readReferenceRecipesForPrompt(),

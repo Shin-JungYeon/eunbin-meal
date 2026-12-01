@@ -20,15 +20,15 @@ describe('HouseholdJoinRequestSchema', () => {
 
 describe('HouseholdSettingsBodySchema', () => {
   it('accepts a well-formed settings object', () => {
-    const body = {childName: '은빈', birthDate: '2025-03-15', conditions: [{id: 'a', label: 'b'}], extraNote: ''};
+    const body = {childName: '은빈', birthDate: '2025-03-15', conditions: [{id: 'a', label: 'b'}]};
     expect(HouseholdSettingsBodySchema.safeParse(body).success).toBe(true);
   });
   it('accepts birthDate: null', () => {
-    const body = {childName: '은빈', birthDate: null, conditions: [], extraNote: ''};
+    const body = {childName: '은빈', birthDate: null, conditions: []};
     expect(HouseholdSettingsBodySchema.safeParse(body).success).toBe(true);
   });
   it('rejects a malformed birthDate', () => {
-    const body = {childName: '은빈', birthDate: 'not-a-date', conditions: [], extraNote: ''};
+    const body = {childName: '은빈', birthDate: 'not-a-date', conditions: []};
     expect(HouseholdSettingsBodySchema.safeParse(body).success).toBe(false);
   });
 });
@@ -136,7 +136,7 @@ describe('HouseholdRecipeCacheBodySchema', () => {
 
 describe('HouseholdImportRequestSchema', () => {
   const importBody = {
-    settings: {childName: '은빈', birthDate: '2025-03-15', conditions: [{id: 'a', label: 'b'}], extraNote: ''},
+    settings: {childName: '은빈', birthDate: '2025-03-15', conditions: [{id: 'a', label: 'b'}]},
     ingredients: {fridge: ['당근'], avoid: ['땅콩'], pantry: ['소금']},
     mealPlan: null,
     referenceRecipes: [],

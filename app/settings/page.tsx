@@ -10,12 +10,10 @@ import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {DateInput} from '@astryxdesign/core/DateInput';
 import type {ISODateString} from '@astryxdesign/core/Calendar';
-import {TextArea} from '@astryxdesign/core/TextArea';
 import {Button} from '@astryxdesign/core/Button';
 import {IconButton} from '@astryxdesign/core/IconButton';
 import {Icon} from '@astryxdesign/core/Icon';
 import {Code} from '@astryxdesign/core/Code';
-import {Divider} from '@astryxdesign/core/Divider';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {useClipboard} from '@astryxdesign/core/hooks';
 import {
@@ -120,17 +118,6 @@ export default function SettingsPage() {
           <ConditionList
             conditions={settings.conditions}
             onChange={conditions => update({conditions})}
-          />
-          <Divider />
-          <TextArea
-            label="추가 요청사항"
-            description="조건 목록에 없는 내용을 자유롭게 적어주세요."
-            value={settings.extraNote}
-            onChange={extraNote => update({extraNote})}
-            placeholder="예: 주말 저녁은 가족이 같이 먹을 수 있는 메뉴로"
-            rows={3}
-            maxLength={300}
-            width="100%"
           />
         </VStack>
       </Card>

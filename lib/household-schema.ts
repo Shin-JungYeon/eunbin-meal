@@ -40,7 +40,6 @@ export const HouseholdSettingsBodySchema = z.object({
   childName: z.string().max(40),
   birthDate: dateString.nullable(),
   conditions: z.array(z.object({id: z.string().max(80), label: z.string().max(120)})).max(30),
-  extraNote: z.string().max(300),
 });
 
 export type HouseholdSettingsBody = z.infer<typeof HouseholdSettingsBodySchema>;
