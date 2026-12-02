@@ -7,6 +7,8 @@ import {
   HouseholdRecipeCacheBodySchema,
   HouseholdReferenceRecipeBodySchema,
   HouseholdSettingsBodySchema,
+  HouseholdTodoBodySchema,
+  HouseholdTodoDoneBodySchema,
 } from './household-schema';
 
 describe('HouseholdJoinRequestSchema', () => {
@@ -148,5 +150,33 @@ describe('HouseholdImportRequestSchema', () => {
   it('rejects the whole body when a nested birthDate is malformed', () => {
     const body = {...importBody, settings: {...importBody.settings, birthDate: 'not-a-date'}};
     expect(HouseholdImportRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('HouseholdTodoBodySchema', () => {
+  it('accepts a well-formed todo body', () => {
+    const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: '소고기 해동'};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(true);
+  });
+  it('rejects an empty text', () => {
+    const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: ''};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
+  });
+  it('rejects text over 200 characters', () => {
+    const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: 'a'.repeat(201)};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
+  });
+  it('rejects a malformed linkedDate', () => {
+    const body = {linkedDate: '2026-13-01', dueDate: '2026-11-30', text: '소고기 해동'};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('HouseholdTodoDoneBodySchema', () => {
+  it('accepts {done: boolean}', () => {
+    expect(HouseholdTodoDoneBodySchema.safeParse({done: true}).success).toBe(true);
+  });
+  it('rejects a non-boolean done', () => {
+    expect(HouseholdTodoDoneBodySchema.safeParse({done: 'yes'}).success).toBe(false);
   });
 });
