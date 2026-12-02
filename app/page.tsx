@@ -30,7 +30,7 @@ import {useIsRecipeCached, useBulkFetchStatus} from '@/lib/recipe';
 import {NoIngredientsDialog} from '@/components/NoIngredientsDialog';
 import {RecipeDialog, type OpenMeal} from '@/components/RecipeDialog';
 import {ShoppingListDialog} from '@/components/ShoppingListDialog';
-import {MEAL_SLOTS, SAMPLE_WEEK, type DayPlan, type Meal} from '@/lib/sample-data';
+import {MEAL_SLOTS, buildSampleWeek, type DayPlan, type Meal} from '@/lib/sample-data';
 import {SLOT_LABEL, type SlotKey, type Weekday} from '@/lib/meal-plan-schema';
 import {useTodayIso} from '@/lib/date';
 
@@ -101,7 +101,7 @@ export default function WeeklyPlanPage() {
     }
   };
 
-  const week = plan?.days ?? SAMPLE_WEEK;
+  const week = plan?.days ?? buildSampleWeek(today);
   const first = week[0];
   const last = week[week.length - 1];
   const [, firstMonth, firstDay] = first.date.split('-').map(Number);

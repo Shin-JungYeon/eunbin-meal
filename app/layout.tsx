@@ -2,6 +2,7 @@ import type {Metadata, Viewport} from 'next';
 import './globals.css';
 import {Providers} from '@/components/Providers';
 import {AppFrame} from '@/components/AppFrame';
+import {HouseholdGate} from '@/components/HouseholdGate';
 
 export const metadata: Metadata = {
   title: '은빈이 식단',
@@ -19,7 +20,9 @@ export default function RootLayout({children}: LayoutProps<'/'>) {
     <html lang="ko">
       <body>
         <Providers>
-          <AppFrame>{children}</AppFrame>
+          <HouseholdGate>
+            <AppFrame>{children}</AppFrame>
+          </HouseholdGate>
         </Providers>
       </body>
     </html>

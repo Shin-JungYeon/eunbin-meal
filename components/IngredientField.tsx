@@ -67,7 +67,9 @@ export function IngredientField({
               isLabelHidden
               value={draft}
               onChange={value => {
-                setDraft(value);
+                // 서버 상한(lib/household-schema.ts: 재료 이름 40자)을 넘기면 동기화 PUT이 400으로
+                // 실패하므로 입력 단계에서 자른다(TextInput에는 maxLength prop이 없다)
+                setDraft(value.slice(0, 40));
                 setError(null);
               }}
               onEnter={add}

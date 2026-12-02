@@ -11,7 +11,6 @@ export type Settings = {
   /** YYYY-MM-DD */
   birthDate: string | null;
   conditions: PromptCondition[];
-  extraNote: string;
 };
 
 export const DEFAULT_CONDITIONS: PromptCondition[] = [
@@ -28,7 +27,6 @@ export const DEFAULT_SETTINGS: Settings = {
   childName: '은빈',
   birthDate: '2025-03-15',
   conditions: DEFAULT_CONDITIONS,
-  extraNote: '',
 };
 
 export function parseSettings(raw: unknown): Settings {
@@ -42,7 +40,6 @@ export function parseSettings(raw: unknown): Settings {
             !!c && typeof c.id === 'string' && typeof c.label === 'string',
         )
       : DEFAULT_CONDITIONS,
-    extraNote: typeof data.extraNote === 'string' ? data.extraNote : '',
   };
 }
 
@@ -89,9 +86,6 @@ export function buildMealPrompt(
     lines.push('조건:');
     settings.conditions.forEach(c => lines.push(`- ${c.label}`));
   }
-
-  const note = settings.extraNote.trim();
-  if (note) lines.push(`추가 요청: ${note}`);
 
   if (referenceRecipes && referenceRecipes.length > 0) {
     lines.push('참고 레시피 목록 (가능하면 이 중에서 메뉴를 고르거나 활용해 주세요):');

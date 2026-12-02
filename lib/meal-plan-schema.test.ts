@@ -3,7 +3,7 @@ import {MealPlanRequestSchema} from './meal-plan-schema';
 
 const base = {
   today: '2026-11-13',
-  settings: {childName: '은빈', birthDate: null, conditions: [], extraNote: ''},
+  settings: {childName: '은빈', birthDate: null, conditions: []},
   ingredients: {fridge: [], avoid: []},
 };
 

@@ -14,7 +14,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
 import {SparklesIcon} from '@heroicons/react/24/outline';
 import {SHEET_QUERY} from '@/components/RecipeDialog';
-import {createLocalStore} from '@/lib/local-store';
+import {checkedStore} from '@/lib/shopping-checked';
 import {useCachedRecipes, useBulkFetchStatus, fetchMissingRecipes} from '@/lib/recipe';
 import {useIngredients} from '@/lib/ingredients';
 import {displayIngredientName, ingredientStatus, normalizeIngredientName} from '@/lib/shopping';
@@ -22,11 +22,6 @@ import {MEAL_SLOTS, type DayPlan, type Meal} from '@/lib/sample-data';
 import type {AiRecipe} from '@/lib/recipe-schema';
 
 const TITLE = '이번 주 장보기 목록';
-
-// 샀다고 체크한 재료 이름(정규화 키). 재료 이름 기준이라 팝업을 닫았다 열어도 유지된다.
-const checkedStore = createLocalStore<string[]>('eunbin-meal:shopping-checked:v1', [], raw =>
-  Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [],
-);
 
 type WeekMeal = {meal: Meal; when: string};
 

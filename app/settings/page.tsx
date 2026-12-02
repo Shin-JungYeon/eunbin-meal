@@ -10,12 +10,12 @@ import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {DateInput} from '@astryxdesign/core/DateInput';
 import type {ISODateString} from '@astryxdesign/core/Calendar';
-import {TextArea} from '@astryxdesign/core/TextArea';
 import {Button} from '@astryxdesign/core/Button';
 import {IconButton} from '@astryxdesign/core/IconButton';
 import {Icon} from '@astryxdesign/core/Icon';
-import {Divider} from '@astryxdesign/core/Divider';
+import {Code} from '@astryxdesign/core/Code';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
+import {useClipboard} from '@astryxdesign/core/hooks';
 import {
   PlusIcon,
   TrashIcon,
@@ -23,11 +23,15 @@ import {
   PencilSquareIcon,
   CheckIcon,
   XMarkIcon,
+  ClipboardIcon,
+  ClipboardDocumentCheckIcon,
 } from '@heroicons/react/24/outline';
 import {ageInMonths, feedingStage, formatAge, useTodayIso} from '@/lib/date';
 import {buildMealPrompt, useSettings, type PromptCondition} from '@/lib/settings';
 import {useIngredients} from '@/lib/ingredients';
 import {useReferenceRecipesForPrompt} from '@/lib/reference-recipe';
+import {getHouseholdCode} from '@/lib/household-client';
+import {formatHouseholdCodeForDisplay} from '@/lib/household-code';
 
 export default function SettingsPage() {
   const {settings, update, reset: resetSettings} = useSettings();
@@ -46,6 +50,8 @@ export default function SettingsPage() {
 
   return (
     <VStack gap={4}>
+      <HouseholdCodeSection />
+
       <Card>
         <VStack gap={4}>
           <SectionTitle
@@ -55,7 +61,9 @@ export default function SettingsPage() {
           <TextInput
             label="아이 이름"
             value={settings.childName}
-            onChange={childName => update({childName})}
+            // 서버 상한(lib/household-schema.ts: childName 40자)을 넘기면 동기화 PUT이 400으로 실패하므로
+            // 입력 단계에서 자른다(TextInput에는 maxLength prop이 없다)
+            onChange={childName => update({childName: childName.slice(0, 40)})}
             placeholder="예: 은빈"
             hasClear
             width="100%"
@@ -110,17 +118,6 @@ export default function SettingsPage() {
           <ConditionList
             conditions={settings.conditions}
             onChange={conditions => update({conditions})}
-          />
-          <Divider />
-          <TextArea
-            label="추가 요청사항"
-            description="조건 목록에 없는 내용을 자유롭게 적어주세요."
-            value={settings.extraNote}
-            onChange={extraNote => update({extraNote})}
-            placeholder="예: 주말 저녁은 가족이 같이 먹을 수 있는 메뉴로"
-            rows={3}
-            maxLength={300}
-            width="100%"
           />
         </VStack>
       </Card>
@@ -335,6 +332,43 @@ function ConditionRow({
         onClick={onDelete}
       />
     </HStack>
+  );
+}
+
+/**
+ * 이 기기가 속한 가족 코드를 보여주고 복사할 수 있게 한다. HouseholdGate가 코드 없이는
+ * children을 렌더하지 않으므로 보통 코드가 있지만, 방어적으로 null도 처리한다.
+ */
+function HouseholdCodeSection() {
+  const code = getHouseholdCode();
+  const formatted = code ? formatHouseholdCodeForDisplay(code) : null;
+  const {copy, isCopied} = useClipboard({announce: '가족 코드를 복사했어요'});
+
+  return (
+    <Card>
+      <VStack gap={3}>
+        <SectionTitle
+          title="가족 코드"
+          description="다른 기기에서 이 코드로 참여하면 같은 식단 데이터를 함께 써요."
+        />
+        {formatted ? (
+          <HStack gap={2} vAlign="center">
+            <StackItem size="fill">
+              <Code>{formatted}</Code>
+            </StackItem>
+            <IconButton
+              label="가족 코드 복사"
+              icon={<Icon icon={isCopied ? ClipboardDocumentCheckIcon : ClipboardIcon} />}
+              variant="ghost"
+              tooltip="복사"
+              onClick={() => copy(formatted)}
+            />
+          </HStack>
+        ) : (
+          <Text type="supporting">가족 코드를 찾을 수 없어요.</Text>
+        )}
+      </VStack>
+    </Card>
   );
 }
 

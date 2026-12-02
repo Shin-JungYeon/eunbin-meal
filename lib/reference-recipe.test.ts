@@ -1,6 +1,23 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {addReferenceRecipe, capEntries, selectForPrompt, type ReferenceRecipeEntry} from './reference-recipe';
+import {
+  addReferenceRecipe,
+  capEntries,
+  readReferenceRecipesForPrompt,
+  selectForPrompt,
+  type ReferenceRecipeEntry,
+} from './reference-recipe';
 import type {ExtractedRecipe} from './reference-recipe-schema';
+
+const HOUSEHOLD_CODE_KEY = 'eunbin-meal:household-code:v1';
+
+/** householdFetch가 쓰는 household 코드를 localStorage에서 읽도록 stub한다 */
+function stubHouseholdCode(code: string | null) {
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => (k === HOUSEHOLD_CODE_KEY ? code : null),
+    setItem: () => {},
+    removeItem: () => {},
+  });
+}
 
 function mk(createdAt: string, overrides: Partial<ReferenceRecipeEntry['extracted']> = {}): ReferenceRecipeEntry {
   return {
@@ -63,45 +80,55 @@ describe('selectForPrompt', () => {
 
 describe('addReferenceRecipe', () => {
   const extracted: ExtractedRecipe = {title: '제목', summary: '요약', mainIngredients: [], steps: [], note: ''};
+  const savedEntry: ReferenceRecipeEntry = {
+    id: 'server-id-1',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    sourceType: 'text',
+    sourceText: '애호박을 볶는다',
+    extracted,
+  };
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('resolves when the store write succeeds', async () => {
-    const backing: Record<string, string> = {};
+  it('resolves and stores the server-assigned entry when both the AI extraction and the household save succeed', async () => {
+    stubHouseholdCode('TESTCODE');
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({ok: true, status: 200, json: async () => ({ok: true, recipe: extracted})})),
+      vi.fn(async (url: string) => {
+        if (url === '/api/reference-recipe') {
+          return new Response(JSON.stringify({ok: true, recipe: extracted}), {status: 200});
+        }
+        if (url === '/api/household/reference-recipes') {
+          return new Response(JSON.stringify({ok: true, entry: savedEntry}), {status: 200});
+        }
+        throw new Error(`unexpected fetch url: ${url}`);
+      }),
     );
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => backing[k] ?? null,
-      setItem: (k: string, v: string) => {
-        backing[k] = v;
-      },
-      removeItem: (k: string) => {
-        delete backing[k];
-      },
-    });
 
     await expect(addReferenceRecipe({sourceType: 'text', text: '애호박을 볶는다'})).resolves.toBeUndefined();
   });
 
-  it('throws a clear Korean quota error when the localStorage write fails (e.g. QuotaExceededError)', async () => {
+  it('rejects and leaves the cache untouched when the household save call fails', async () => {
+    stubHouseholdCode('TESTCODE');
+    const before = readReferenceRecipesForPrompt().length;
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ({ok: true, status: 200, json: async () => ({ok: true, recipe: extracted})})),
+      vi.fn(async (url: string) => {
+        if (url === '/api/reference-recipe') {
+          return new Response(JSON.stringify({ok: true, recipe: extracted}), {status: 200});
+        }
+        if (url === '/api/household/reference-recipes') {
+          return new Response(JSON.stringify({ok: false, error: '저장에 실패했어요.'}), {status: 500});
+        }
+        throw new Error(`unexpected fetch url: ${url}`);
+      }),
     );
-    vi.stubGlobal('localStorage', {
-      getItem: () => null,
-      setItem: () => {
-        throw new Error('QuotaExceededError');
-      },
-      removeItem: () => {},
-    });
 
     await expect(addReferenceRecipe({sourceType: 'text', text: '애호박을 볶는다'})).rejects.toThrow(
-      '저장 공간이 부족해요',
+      '저장에 실패했어요',
     );
+    expect(readReferenceRecipesForPrompt()).toHaveLength(before);
   });
 });
