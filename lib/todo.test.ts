@@ -128,6 +128,24 @@ describe('toggleTodo', () => {
     await new Promise(r => setTimeout(r, 0));
     expect(readTodosSorted(true).find(e => e.id === 'tog-2')?.done).toBe(false);
   });
+
+  it('reverts only the failed item, leaving an unrelated change made while it was in flight untouched', async () => {
+    stubHouseholdCode('TESTCODE');
+    hydrateTodos([mk({id: 'a', done: false}), mk({id: 'b', done: false})]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/household/todos/a'
+          ? new Response(JSON.stringify({ok: false}), {status: 500})
+          : new Response(JSON.stringify({ok: true}), {status: 200}),
+      ),
+    );
+    toggleTodo('a', true); // will fail and revert
+    toggleTodo('b', true); // will succeed, started while a's PATCH is still in flight
+    await new Promise(r => setTimeout(r, 0));
+    expect(readTodosSorted(true).find(e => e.id === 'a')?.done).toBe(false);
+    expect(readTodosSorted(true).find(e => e.id === 'b')?.done).toBe(true);
+  });
 });
 
 describe('deleteTodo', () => {

@@ -117,7 +117,7 @@ export const MAX_TODOS = 200;
 export const HouseholdTodoBodySchema = z.object({
   linkedDate: dateString,
   dueDate: dateString,
-  text: z.string().min(1).max(200),
+  text: z.string().trim().min(1).max(200),
 });
 
 export type HouseholdTodoBody = z.infer<typeof HouseholdTodoBodySchema>;

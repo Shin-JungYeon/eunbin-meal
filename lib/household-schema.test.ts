@@ -162,6 +162,10 @@ describe('HouseholdTodoBodySchema', () => {
     const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: ''};
     expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
   });
+  it('rejects a whitespace-only text', () => {
+    const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: '   '};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
+  });
   it('rejects text over 200 characters', () => {
     const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: 'a'.repeat(201)};
     expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);

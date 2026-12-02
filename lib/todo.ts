@@ -95,11 +95,21 @@ export async function addTodo(input: {linkedDate: string; dueDate: string; text:
   notify();
 }
 
-/** 완료 체크를 낙관적으로 갱신한다. PATCH가 실패하면 이전 값으로 되돌린다 */
+/** 실패한 PATCH가 이 항목만 되돌린다. 그 사이 다른 변경(다른 토글/추가/삭제/hydrate)이 있었다면
+ *  이 항목이 더 이상 낙관적으로 바꾼 그 값이 아니므로(다른 곳에서 이미 덮어썼으므로) 그대로 둔다 */
+function revertIfStillOptimistic(id: string, optimisticDone: boolean, previousDone: boolean) {
+  const current = cache[id];
+  if (!current || current.done !== optimisticDone) return;
+  cache = {...cache, [id]: {...current, done: previousDone}};
+  notify();
+}
+
+/** 완료 체크를 낙관적으로 갱신한다. PATCH가 실패하면 이 항목만 이전 값으로 되돌린다
+ *  (캐시 전체를 스냅샷으로 되돌리면 그 사이 생긴 다른 변경까지 지워지므로 항목 단위로만 되돌린다) */
 export function toggleTodo(id: string, done: boolean): void {
   const existing = cache[id];
   if (!existing) return;
-  const previous = cache;
+  const previousDone = existing.done;
   cache = {...cache, [id]: {...existing, done}};
   notify();
 
@@ -109,14 +119,10 @@ export function toggleTodo(id: string, done: boolean): void {
     body: JSON.stringify({done}),
   })
     .then(res => {
-      if (!res.ok) {
-        cache = previous;
-        notify();
-      }
+      if (!res.ok) revertIfStillOptimistic(id, done, previousDone);
     })
     .catch(() => {
-      cache = previous;
-      notify();
+      revertIfStillOptimistic(id, done, previousDone);
     });
 }
 
