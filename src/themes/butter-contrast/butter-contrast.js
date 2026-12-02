@@ -147,7 +147,7 @@ export const butterContrastTheme = {
     "--color-icon-primary": "light-dark(#1d1c11, #f3f2e2)",
     "--color-icon-secondary": "light-dark(#605f52, #adac9e)",
     "--color-icon-disabled": "light-dark(#adac9e, #605f52)",
-    "--color-background-card": "light-dark(#ffffff, #3a2a1f)",
+    "--color-background-card": "light-dark(#f7e8c8, #3a2a1f)",
     "--color-background-popover": "light-dark(#ffffff, #3a2a1f)",
     "--color-background-inverted": "light-dark(#1d1c11, #fdfbe4)",
     "--color-error": "light-dark(#821b00, #ffc5b5)",
