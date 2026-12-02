@@ -1,0 +1,142 @@
+import {useSyncExternalStore} from 'react';
+import {householdFetch} from './household-client';
+
+// 할 일: 식단 요일에 연결된 "할 일 + 해야 할 날짜"를 household 서버에 저장해 둔다.
+// lib/reference-recipe.ts와 동일한 이유로(행 단위 추가/완료/삭제) synced-store가 아니라
+// 모듈 클로저 캐시 + 개별 네트워크 호출 패턴을 쓴다.
+
+export const MAX_TODOS = 200;
+
+export type TodoEntry = {
+  id: string;
+  createdAt: string;
+  linkedDate: string;
+  dueDate: string;
+  text: string;
+  done: boolean;
+};
+
+const EMPTY: Record<string, TodoEntry> = {};
+let cache: Record<string, TodoEntry> = EMPTY;
+const listeners = new Set<() => void>();
+
+function notify() {
+  listeners.forEach(listener => listener());
+}
+
+function read(): Record<string, TodoEntry> {
+  return cache;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function useValue(): Record<string, TodoEntry> {
+  return useSyncExternalStore(subscribe, read, () => EMPTY);
+}
+
+/** 최신 생성순으로 최대 max개만 남긴다(reference-recipe.ts의 capEntries와 동일한 eviction 기준) */
+export function capEntries(entries: TodoEntry[], max: number): TodoEntry[] {
+  const sorted = [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return sorted.slice(0, max);
+}
+
+/** 미완료(dueDate 오름차순)만, 또는 그 뒤에 완료(dueDate 오름차순)를 이어 붙인다 */
+export function sortTodos(entries: TodoEntry[], includeDone: boolean): TodoEntry[] {
+  const pending = entries.filter(e => !e.done).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  if (!includeDone) return pending;
+  const done = entries.filter(e => e.done).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  return [...pending, ...done];
+}
+
+/** 연결된 요일 날짜가 일치하는 항목만 남긴다 */
+export function filterByLinkedDate(entries: TodoEntry[], date: string): TodoEntry[] {
+  return entries.filter(e => e.linkedDate === date);
+}
+
+/** 요일 카드 뱃지/연결 할 일 보기용 */
+export function useTodosForDate(date: string): TodoEntry[] {
+  const record = useValue();
+  return filterByLinkedDate(Object.values(record), date);
+}
+
+/** 전체 목록 화면용 */
+export function useAllTodosSorted(includeDone: boolean): TodoEntry[] {
+  const record = useValue();
+  return sortTodos(Object.values(record), includeDone);
+}
+
+/** 컴포넌트 밖에서도(테스트 등) 같은 정렬 결과를 읽을 수 있게 */
+export function readTodosSorted(includeDone: boolean): TodoEntry[] {
+  return sortTodos(Object.values(cache), includeDone);
+}
+
+type HouseholdTodoResponse = {ok: true; entry: TodoEntry} | {ok: false; error?: string};
+
+/** 할 일을 추가한다. 서버가 돌려준 entry로 캐시를 갱신하고, MAX_TODOS 기준으로 자른다 */
+export async function addTodo(input: {linkedDate: string; dueDate: string; text: string}): Promise<void> {
+  const res = await householdFetch('/api/household/todos', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(input),
+  });
+  const data = (await res.json().catch(() => null)) as HouseholdTodoResponse | null;
+  if (!data || !data.ok) {
+    throw new Error(data?.error ?? `할 일을 추가하지 못했어요 (${res.status}).`);
+  }
+
+  // addReferenceRecipe와 동일한 이유: 서버의 overflow eviction과 클라이언트 캐시 개수를 맞춘다.
+  const capped = capEntries([...Object.values(cache), data.entry], MAX_TODOS);
+  cache = Object.fromEntries(capped.map(e => [e.id, e]));
+  notify();
+}
+
+/** 완료 체크를 낙관적으로 갱신한다. PATCH가 실패하면 이전 값으로 되돌린다 */
+export function toggleTodo(id: string, done: boolean): void {
+  const existing = cache[id];
+  if (!existing) return;
+  const previous = cache;
+  cache = {...cache, [id]: {...existing, done}};
+  notify();
+
+  householdFetch(`/api/household/todos/${id}`, {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({done}),
+  })
+    .then(res => {
+      if (!res.ok) {
+        cache = previous;
+        notify();
+      }
+    })
+    .catch(() => {
+      cache = previous;
+      notify();
+    });
+}
+
+/** 할 일 하나를 지운다. 서버 삭제가 확인된 뒤에만 캐시에서 제거한다 */
+export function deleteTodo(id: string): void {
+  householdFetch(`/api/household/todos/${id}`, {method: 'DELETE'})
+    .then(async res => {
+      if (!res.ok) return;
+      const next = {...cache};
+      delete next[id];
+      cache = next;
+      notify();
+    })
+    .catch(() => {
+      // 네트워크 오류 등으로 삭제가 실패하면 캐시를 그대로 둔다(서버 상태와 어긋나지 않도록).
+    });
+}
+
+/** 부트스트랩에서 서버가 돌려준 전체 목록으로 캐시를 통째로 교체한다 */
+export function hydrateTodos(entries: TodoEntry[]): void {
+  cache = Object.fromEntries(entries.map(e => [e.id, e]));
+  notify();
+}
