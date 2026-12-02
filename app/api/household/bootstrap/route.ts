@@ -5,6 +5,7 @@ import {
   householdIngredients,
   householdMealPlans,
   householdSettings,
+  householdTodos,
   recipeCache,
   referenceRecipes,
 } from '@/lib/db/schema';
@@ -47,16 +48,19 @@ export async function GET(request: Request) {
   }
   const weekStart = toLocalIso(mondayOf(today));
 
-  const [settingsRows, ingredientsRows, mealPlanRows, referenceRecipeRows, recipeCacheRows] = await Promise.all([
-    db.select().from(householdSettings).where(eq(householdSettings.householdId, household.id)),
-    db.select().from(householdIngredients).where(eq(householdIngredients.householdId, household.id)),
-    db
-      .select()
-      .from(householdMealPlans)
-      .where(and(eq(householdMealPlans.householdId, household.id), eq(householdMealPlans.weekStart, weekStart))),
-    db.select().from(referenceRecipes).where(eq(referenceRecipes.householdId, household.id)),
-    db.select().from(recipeCache).where(eq(recipeCache.householdId, household.id)),
-  ]);
+  const [settingsRows, ingredientsRows, mealPlanRows, referenceRecipeRows, recipeCacheRows, todoRows] =
+    await Promise.all([
+      db.select().from(householdSettings).where(eq(householdSettings.householdId, household.id)),
+      db.select().from(householdIngredients).where(eq(householdIngredients.householdId, household.id)),
+      db
+        .select()
+        .from(householdMealPlans)
+        .where(and(eq(householdMealPlans.householdId, household.id), eq(householdMealPlans.weekStart, weekStart))),
+      db.select().from(referenceRecipes).where(eq(referenceRecipes.householdId, household.id)),
+      db.select().from(recipeCache).where(eq(recipeCache.householdId, household.id)),
+      // 할 일은 식단처럼 주 단위가 아니라 가구 전체 기간에 걸쳐 쌓이므로 날짜 필터를 걸지 않는다.
+      db.select().from(householdTodos).where(eq(householdTodos.householdId, household.id)),
+    ]);
 
   const settings = (settingsRows[0]?.data as HouseholdSettingsBody | undefined) ?? DEFAULT_SETTINGS;
   const ingredients = (ingredientsRows[0]?.data as HouseholdIngredientsBody | undefined) ?? DEFAULT_INGREDIENTS;
@@ -73,6 +77,15 @@ export async function GET(request: Request) {
     responseRecipeCache[row.cacheKey] = {recipe: row.recipe as AiRecipe, savedAt: row.savedAt.toISOString()};
   }
 
+  const responseTodos = todoRows.map(row => ({
+    id: row.id,
+    createdAt: row.createdAt.toISOString(),
+    linkedDate: row.linkedDate,
+    dueDate: row.dueDate,
+    text: row.text,
+    done: row.done,
+  }));
+
   return Response.json({
     ok: true,
     settings,
@@ -80,5 +93,6 @@ export async function GET(request: Request) {
     mealPlan,
     referenceRecipes: responseReferenceRecipes,
     recipeCache: responseRecipeCache,
+    todos: responseTodos,
   });
 }
