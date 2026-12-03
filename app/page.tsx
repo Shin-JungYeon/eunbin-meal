@@ -92,28 +92,18 @@ export default function WeeklyPlanPage() {
     const root = carouselRootRef.current;
     // Carousel의 ref는 바깥 root에 붙는다(버튼은 Layer로 포탈되므로 DOM 자식이 아님) —
     // 실제 스크롤 컨테이너는 root의 유일한 직계 자식이다. 캐러셀이 onIndexChange 같은
-    // prop을 제공하지 않아 DOM에서 직접 추적한다(modern-web-guidance의
-    // scroll-snap-state-sync 가이드: scrollsnapchange 우선, 미지원 시 IntersectionObserver).
+    // prop을 제공하지 않아 DOM에서 직접 추적한다. scrollsnapchange(Chrome 129+)는
+    // 실측 결과 이 캐러셀의 버튼 기반 스크롤에서 snapTargetInline이 한 박자 어긋난
+    // 값을 보고해(수동 확인 완료) IntersectionObserver만 쓴다 — 실제로 보이는 비율을
+    // 재므로 타이밍에 흔들리지 않고, 모든 브라우저에서 동일하게 동작한다.
     const scroller = root?.firstElementChild as HTMLElement | undefined;
     if (!scroller) return;
-
-    const indexOf = (el: Element | null | undefined) =>
-      el ? Array.prototype.indexOf.call(scroller.children, el) : -1;
-
-    if ('onscrollsnapchange' in scroller) {
-      const onSnapChange = (event: Event) => {
-        const idx = indexOf((event as Event & {snapTargetInline?: Element | null}).snapTargetInline);
-        if (idx >= 0) setActiveIndex(idx);
-      };
-      scroller.addEventListener('scrollsnapchange', onSnapChange);
-      return () => scroller.removeEventListener('scrollsnapchange', onSnapChange);
-    }
 
     const observer = new IntersectionObserver(
       entries => {
         const visible = entries.find(e => e.isIntersecting && e.intersectionRatio >= 0.5);
         if (visible) {
-          const idx = indexOf(visible.target);
+          const idx = Array.prototype.indexOf.call(scroller.children, visible.target);
           if (idx >= 0) setActiveIndex(idx);
         }
       },
