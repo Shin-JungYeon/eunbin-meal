@@ -134,7 +134,12 @@ export default function WeeklyPlanPage() {
           hasSnap={snapPaging}
           aria-label="주간 식단 페이지">
           {weekStarts.map((weekStart, i) => (
-            <VStack key={weekStart} width={pageWidth > 0 ? pageWidth : '100%'} gap={4}>
+            // weekStart가 아니라 고정 인덱스를 key로 쓴다: 앱을 켜 둔 채 날짜가 바뀌어 weekStarts가
+            // 밀리면(자정을 넘겨 포커스 재조회) weekStart를 key로 쓸 경우 두 슬라이드가 리마운트돼
+            // 아래 IntersectionObserver가 떨어져 나간 옛 DOM 노드만 관찰하게 된다(활성 카드 추적이
+            // 멈춤). 인덱스를 key로 고정하면 같은 슬라이드 엘리먼트가 유지되고 WeekCard는 새 props로
+            // 갱신만 된다.
+            <VStack key={i} width={pageWidth > 0 ? pageWidth : '100%'} gap={4}>
               <WeekCard
                 weekStart={weekStart}
                 weekLabel={WEEK_LABELS[i]}

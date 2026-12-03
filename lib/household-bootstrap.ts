@@ -7,7 +7,7 @@ import type {ReferenceRecipeEntry} from './reference-recipe';
 import {hydrateReferenceRecipes} from './reference-recipe';
 import {settingsStore} from './settings';
 import {ingredientsStore} from './ingredients';
-import {hydrateMealPlans} from './meal-plan';
+import {hydrateMealPlans, snapshotMealPlanVersions} from './meal-plan';
 import {onRefresh} from './synced-store';
 import type {TodoEntry} from './todo';
 import {hydrateTodos} from './todo';
@@ -33,6 +33,7 @@ export async function bootstrapHousehold(): Promise<void> {
   // 이 응답은 그 변경 이전의 서버 상태일 수 있으므로 hydrate가 그 스토어는 건너뛴다(synced-store.ts 참고).
   const settingsVersion = settingsStore.snapshotVersion();
   const ingredientsVersion = ingredientsStore.snapshotVersion();
+  const mealPlanVersions = snapshotMealPlanVersions();
 
   const today = toLocalIso(new Date());
   const res = await householdFetch('/api/household/bootstrap?today=' + today);
@@ -41,7 +42,7 @@ export async function bootstrapHousehold(): Promise<void> {
 
   settingsStore.hydrate(data.settings, settingsVersion);
   ingredientsStore.hydrate(data.ingredients, ingredientsVersion);
-  hydrateMealPlans(data.mealPlans);
+  hydrateMealPlans(data.mealPlans, mealPlanVersions);
   hydrateReferenceRecipes(data.referenceRecipes);
   hydrateRecipeCache(data.recipeCache);
   hydrateTodos(data.todos);

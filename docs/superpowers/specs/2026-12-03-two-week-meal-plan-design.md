@@ -35,7 +35,7 @@
 ### 스와이프 UI
 1. **`Carousel`(hasSnap=`useSnapPaging()`) + `Pagination(variant="dots")`, 각 카드는 `ResizeObserver`로 측정한 폭을 `Card width={px}`에 넣어 정확히 한 화면에 한 장만 보이게 함** — **채택**. Astryx의 공식 캐러셀/페이지네이션 컴포넌트 조합이고, 공식 블록 예제(`CarouselSnapPaging`)도 아이템에 명시적 `width`를 준다 — 우리는 그 값을 하드코딩 대신 측정해서 반응형으로 채운다.
 2. 커스텀 터치 이벤트로 직접 스와이프 구현 — 기각. Astryx 컴포넌트가 이미 제공하는 걸 재발명하는 것.
-- 지금 보고 있는 카드 인덱스 감지: `scrollsnapchange` 이벤트(Chrome/Edge 129+) 우선 사용, 미지원 브라우저(Safari/Firefox)는 `IntersectionObserver`(threshold 0.5) 폴백 — Modern Web Guidance의 `scroll-snap-state-sync` 가이드를 따름.
+- 지금 보고 있는 카드 인덱스 감지: `IntersectionObserver`(threshold 0.5)로 추적 — Modern Web Guidance의 `scroll-snap-state-sync` 가이드가 1순위로 권하는 `scrollsnapchange` 이벤트는 실제 브라우저 검증에서 이 캐러셀의 버튼 기반 스크롤에 한해 `snapTargetInline`이 한 박자 어긋난 값을 보고해 제외했다(최종 리뷰에서 확인, `docs/superpowers/plans/2026-12-03-two-week-meal-plan.md` 실행 기록 참고).
 
 ## 결정된 설계
 
@@ -79,7 +79,7 @@ export function parseLocalIso(iso: string): Date;          // 'YYYY-MM-DD' → �
 
 - `weekStarts = [thisMonday, thisMonday+7일]` (정확히 2개, `useMemo`).
 - `Carousel`(`ref`로 루트 DOM 참조, `handleRef`로 점 페이지네이션 클릭 시 `scrollTo(index)`, `hasSnap={useSnapPaging()}`, `hasEdgeFade={false}`, `gap={0}`) 안에 주마다 `Card`(측정된 폭) 하나. 각 카드 내부가 지금의 `WeeklyPlanPage` 본문(배너/생성 버튼/요일 행)을 그대로 담는 `WeekCard` 컴포넌트.
-- 활성 카드 인덱스는 `scrollsnapchange`(지원 시) 또는 `IntersectionObserver` 폴백으로 추적 → `Pagination(variant="dots", page=index+1, totalPages=2)`, "이번 주 장보기 목록"의 `days`, 다이얼로그 제목(`weekLabel`)에 사용.
+- 활성 카드 인덱스는 `IntersectionObserver`로 추적 → `Pagination(variant="dots", page=index+1, totalPages=2)`, "이번 주 장보기 목록"의 `days`, 다이얼로그 제목(`weekLabel`)에 사용.
 - `WeekCard`는 자신의 `weekStart`에 대해 독립적으로 `useGenerateMealPlan()`을 호출하고 자기 `isSelecting`/`selected`/`lastReplaced` 상태를 가진다(두 카드 모두 항상 마운트돼 있으므로 — Carousel은 가상화하지 않음 — 스와이프해도 상태가 사라지지 않고, 서로 다른 주의 상태가 섞이지도 않는다).
 - "할 일" 버튼/`TodoDialog`는 변경 없음(필터 없이 전체 기간).
 
@@ -94,4 +94,4 @@ export function parseLocalIso(iso: string): Date;          // 'YYYY-MM-DD' → �
 ## Review Focus로 넘길 것들
 
 - 스와이프 중간(아직 snap 안 됨)에 "다시 짜기" 버튼을 눌렀을 때 어느 주에 적용되는지 — snap이 끝나야 `activeIndex`가 바뀌므로, 스크롤 중엔 이전 카드가 여전히 "보고 있는 주"로 남는다(디자인상 허용 가능한 지연).
-- `scrollsnapchange` 미지원 브라우저(Safari/Firefox)에서 `IntersectionObserver` 폴백이 실제로 동작하는지.
+- `IntersectionObserver` 기반 활성 카드 추적이 모든 브라우저에서 실제로 동작하는지.
