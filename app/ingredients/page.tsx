@@ -20,6 +20,7 @@ import {NoIngredientsDialog} from '@/components/NoIngredientsDialog';
 import {COMMON_AVOID} from '@/lib/sample-data';
 import {useIngredients, DEFAULT_PANTRY} from '@/lib/ingredients';
 import {useGenerateMealPlan} from '@/lib/meal-plan';
+import {mondayOf, toLocalIso} from '@/lib/date';
 
 export default function IngredientsPage() {
   // 재료는 이 기기에 저장되고, AI 식단 짜기에 그대로 쓰인다.
@@ -36,7 +37,7 @@ export default function IngredientsPage() {
       setIsNoIngredientsOpen(true);
       return;
     }
-    if (await generate()) router.push('/');
+    if (await generate(toLocalIso(mondayOf(toLocalIso(new Date()))))) router.push('/');
   };
 
   const suggestions = COMMON_AVOID.filter(name => !avoid.includes(name));
