@@ -1,4 +1,4 @@
-import {date, jsonb, pgTable, primaryKey, text, timestamp, uuid, varchar} from 'drizzle-orm/pg-core';
+import {boolean, date, jsonb, pgTable, primaryKey, text, timestamp, uuid, varchar} from 'drizzle-orm/pg-core';
 
 export const households = pgTable('households', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -38,6 +38,17 @@ export const referenceRecipes = pgTable('reference_recipes', {
     .references(() => households.id, {onDelete: 'cascade'}),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   data: jsonb('data').notNull(), // sourceType/sourceText/sourceUrl/imageDataUrls/userNote/extracted
+});
+
+// 할 일: 참고 레시피와 같은 이유(개별 추가/완료/삭제 단위)로 행 단위로 둔다.
+export const householdTodos = pgTable('household_todos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  householdId: uuid('household_id').notNull()
+    .references(() => households.id, {onDelete: 'cascade'}),
+  dueDate: date('due_date').notNull(),
+  text: text('text').notNull(),
+  done: boolean('done').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
 // 레시피 캐시: cacheKey별 한 행 (지금 recipe.ts의 Record<cacheKey, CachedRecipe>와 대응)

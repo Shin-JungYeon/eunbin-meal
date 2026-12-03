@@ -1,0 +1,1 @@
+ALTER TABLE "household_todos" DROP COLUMN "linked_date";

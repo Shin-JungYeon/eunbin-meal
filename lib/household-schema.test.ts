@@ -7,6 +7,8 @@ import {
   HouseholdRecipeCacheBodySchema,
   HouseholdReferenceRecipeBodySchema,
   HouseholdSettingsBodySchema,
+  HouseholdTodoBodySchema,
+  HouseholdTodoPatchBodySchema,
 } from './household-schema';
 
 describe('HouseholdJoinRequestSchema', () => {
@@ -148,5 +150,49 @@ describe('HouseholdImportRequestSchema', () => {
   it('rejects the whole body when a nested birthDate is malformed', () => {
     const body = {...importBody, settings: {...importBody.settings, birthDate: 'not-a-date'}};
     expect(HouseholdImportRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('HouseholdTodoBodySchema', () => {
+  it('accepts a well-formed todo body', () => {
+    const body = {dueDate: '2026-11-30', text: '소고기 해동'};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(true);
+  });
+  it('rejects an empty text', () => {
+    const body = {dueDate: '2026-11-30', text: ''};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
+  });
+  it('rejects a whitespace-only text', () => {
+    const body = {dueDate: '2026-11-30', text: '   '};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
+  });
+  it('rejects text over 200 characters', () => {
+    const body = {dueDate: '2026-11-30', text: 'a'.repeat(201)};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
+  });
+  it('rejects a malformed dueDate', () => {
+    const body = {dueDate: '2026-13-01', text: '소고기 해동'};
+    expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('HouseholdTodoPatchBodySchema', () => {
+  it('accepts {done: boolean}', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({done: true}).success).toBe(true);
+  });
+  it('accepts {dueDate}', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({dueDate: '2026-12-10'}).success).toBe(true);
+  });
+  it('accepts both done and dueDate together', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({done: true, dueDate: '2026-12-10'}).success).toBe(true);
+  });
+  it('rejects a non-boolean done', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({done: 'yes'}).success).toBe(false);
+  });
+  it('rejects a malformed dueDate', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({dueDate: '2026-13-01'}).success).toBe(false);
+  });
+  it('rejects an empty body (neither done nor dueDate)', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({}).success).toBe(false);
   });
 });

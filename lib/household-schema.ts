@@ -111,3 +111,20 @@ export const HouseholdImportRequestSchema = z.object({
 });
 
 export type HouseholdImportRequest = z.infer<typeof HouseholdImportRequestSchema>;
+
+export const MAX_TODOS = 200;
+
+export const HouseholdTodoBodySchema = z.object({
+  dueDate: dateString,
+  text: z.string().trim().min(1).max(200),
+});
+
+export type HouseholdTodoBody = z.infer<typeof HouseholdTodoBodySchema>;
+
+export const HouseholdTodoPatchBodySchema = z
+  .object({done: z.boolean().optional(), dueDate: dateString.optional()})
+  .refine(body => body.done !== undefined || body.dueDate !== undefined, {
+    message: 'done 또는 dueDate 중 하나는 있어야 해요.',
+  });
+
+export type HouseholdTodoPatchBody = z.infer<typeof HouseholdTodoPatchBodySchema>;

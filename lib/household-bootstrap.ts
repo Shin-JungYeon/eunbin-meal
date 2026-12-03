@@ -9,6 +9,8 @@ import {settingsStore} from './settings';
 import {ingredientsStore} from './ingredients';
 import {mealPlanStore} from './meal-plan';
 import {onRefresh} from './synced-store';
+import type {TodoEntry} from './todo';
+import {hydrateTodos} from './todo';
 import type {HouseholdIngredientsBody, HouseholdMealPlanBody, HouseholdSettingsBody} from './household-schema';
 
 type HouseholdBootstrapResponse =
@@ -19,6 +21,7 @@ type HouseholdBootstrapResponse =
       mealPlan: HouseholdMealPlanBody | null;
       referenceRecipes: ReferenceRecipeEntry[];
       recipeCache: Record<string, CachedRecipe>;
+      todos: TodoEntry[];
     }
   | {ok: false; error: string};
 
@@ -42,6 +45,7 @@ export async function bootstrapHousehold(): Promise<void> {
   mealPlanStore.hydrate(data.mealPlan, mealPlanVersion);
   hydrateReferenceRecipes(data.referenceRecipes);
   hydrateRecipeCache(data.recipeCache);
+  hydrateTodos(data.todos);
 }
 
 export type BootstrapStatus = 'idle' | 'loading' | 'ready' | 'error';

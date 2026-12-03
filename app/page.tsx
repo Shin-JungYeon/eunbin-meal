@@ -23,6 +23,7 @@ import {
   CursorArrowRaysIcon,
   ShoppingCartIcon,
   CheckCircleIcon,
+  ClipboardDocumentListIcon,
 } from '@heroicons/react/24/outline';
 import {mealPlanStore, useGenerateMealPlan, type MealTarget} from '@/lib/meal-plan';
 import {ingredientsStore} from '@/lib/ingredients';
@@ -30,6 +31,7 @@ import {useIsRecipeCached, useBulkFetchStatus} from '@/lib/recipe';
 import {NoIngredientsDialog} from '@/components/NoIngredientsDialog';
 import {RecipeDialog, type OpenMeal} from '@/components/RecipeDialog';
 import {ShoppingListDialog} from '@/components/ShoppingListDialog';
+import {TodoDialog} from '@/components/TodoDialog';
 import {MEAL_SLOTS, buildSampleWeek, type DayPlan, type Meal} from '@/lib/sample-data';
 import {SLOT_LABEL, type SlotKey, type Weekday} from '@/lib/meal-plan-schema';
 import {useTodayIso} from '@/lib/date';
@@ -62,6 +64,7 @@ export default function WeeklyPlanPage() {
   const [lastReplaced, setLastReplaced] = useState<string[]>([]);
   const [openMeal, setOpenMeal] = useState<OpenMeal | null>(null);
   const [isShoppingListOpen, setIsShoppingListOpen] = useState(false);
+  const [isTodoOpen, setIsTodoOpen] = useState(false);
   const bulkFetchStatus = useBulkFetchStatus();
 
   const hasFridge = () => {
@@ -254,7 +257,16 @@ export default function WeeklyPlanPage() {
         onClick={() => setIsShoppingListOpen(true)}
       />
 
+      <Button
+        label="할 일"
+        variant="secondary"
+        width="100%"
+        icon={<Icon icon={ClipboardDocumentListIcon} />}
+        onClick={() => setIsTodoOpen(true)}
+      />
+
       <ShoppingListDialog isOpen={isShoppingListOpen} onOpenChange={setIsShoppingListOpen} days={week} />
+      <TodoDialog isOpen={isTodoOpen} onOpenChange={setIsTodoOpen} />
       <RecipeDialog open={openMeal} onClose={() => setOpenMeal(null)} />
     </VStack>
   );
