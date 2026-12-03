@@ -1,5 +1,5 @@
-import {and, eq} from 'drizzle-orm';
-import {mondayOf, toLocalIso} from '@/lib/age';
+import {and, eq, inArray} from 'drizzle-orm';
+import {addDays, mondayOf, toLocalIso} from '@/lib/age';
 import {db} from '@/lib/db/client';
 import {
   householdIngredients,
@@ -46,7 +46,9 @@ export async function GET(request: Request) {
   if (!today || !isRealCalendarDate(today)) {
     return errorJson(400, 'today 날짜 형식이 올바르지 않아요.');
   }
-  const weekStart = toLocalIso(mondayOf(today));
+  const monday = mondayOf(today);
+  // 화면이 "이번 주"/"다음 주" 두 장을 동시에 보여주므로, 둘 다 한 번에 내려준다.
+  const weekStarts = [toLocalIso(monday), addDays(monday, 7)];
 
   const [settingsRows, ingredientsRows, mealPlanRows, referenceRecipeRows, recipeCacheRows, todoRows] =
     await Promise.all([
@@ -55,7 +57,9 @@ export async function GET(request: Request) {
       db
         .select()
         .from(householdMealPlans)
-        .where(and(eq(householdMealPlans.householdId, household.id), eq(householdMealPlans.weekStart, weekStart))),
+        .where(
+          and(eq(householdMealPlans.householdId, household.id), inArray(householdMealPlans.weekStart, weekStarts)),
+        ),
       db.select().from(referenceRecipes).where(eq(referenceRecipes.householdId, household.id)),
       db.select().from(recipeCache).where(eq(recipeCache.householdId, household.id)),
       // 할 일은 식단처럼 주 단위가 아니라 가구 전체 기간에 걸쳐 쌓이므로 날짜 필터를 걸지 않는다.
@@ -64,7 +68,7 @@ export async function GET(request: Request) {
 
   const settings = (settingsRows[0]?.data as HouseholdSettingsBody | undefined) ?? DEFAULT_SETTINGS;
   const ingredients = (ingredientsRows[0]?.data as HouseholdIngredientsBody | undefined) ?? DEFAULT_INGREDIENTS;
-  const mealPlan = (mealPlanRows[0]?.data as HouseholdMealPlanBody | undefined) ?? null;
+  const mealPlans = mealPlanRows.map(row => row.data as HouseholdMealPlanBody);
 
   const responseReferenceRecipes = referenceRecipeRows.map(row => ({
     ...(row.data as HouseholdReferenceRecipeBody),
@@ -89,7 +93,7 @@ export async function GET(request: Request) {
     ok: true,
     settings,
     ingredients,
-    mealPlan,
+    mealPlans,
     referenceRecipes: responseReferenceRecipes,
     recipeCache: responseRecipeCache,
     todos: responseTodos,
