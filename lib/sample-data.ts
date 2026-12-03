@@ -1,5 +1,5 @@
 // 이번 단계는 AI 연동 없이 화면만 만든다. 아래는 모두 하드코딩된 샘플 데이터.
-import {mondayOf, toLocalIso} from './age';
+import {parseLocalIso, toLocalIso} from './age';
 
 export type MealSlot = 'breakfast' | 'dinner';
 
@@ -57,12 +57,12 @@ const SAMPLE_MENUS: {breakfast: Meal; dinner: Meal}[] = [
 ];
 
 /**
- * 샘플 주간을 항상 "이번 주"(월~일) 날짜로 만들어 돌려준다. 서버 렌더에서는 아직 클라이언트의
- * 오늘 날짜를 모르므로(useTodayIso가 null을 줌) todayIso가 null이면 고정 폴백으로 월요일을 잡고,
- * 하이드레이션 후 실제 오늘 날짜가 들어오면 다시 계산되어 "오늘" 강조가 맞아떨어진다.
+ * weekStartIso(그 주의 월요일)부터 월~일 날짜를 채운 샘플 주간을 돌려준다. "오늘이 아직 없으면
+ * 폴백 날짜를 쓴다" 같은 처리는 호출자가 weekStartIso를 계산할 때 미리 해 둔다(이 함수는 항상
+ * 유효한 월요일 날짜를 받는다고 가정).
  */
-export function buildSampleWeek(todayIso: string | null): DayPlan[] {
-  const monday = mondayOf(todayIso ?? '2026-11-09');
+export function buildSampleWeek(weekStartIso: string): DayPlan[] {
+  const monday = parseLocalIso(weekStartIso);
   return SAMPLE_MENUS.map((entry, i) => {
     const date = new Date(monday);
     date.setDate(date.getDate() + i);
