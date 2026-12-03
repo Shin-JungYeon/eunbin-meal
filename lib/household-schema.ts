@@ -115,7 +115,6 @@ export type HouseholdImportRequest = z.infer<typeof HouseholdImportRequestSchema
 export const MAX_TODOS = 200;
 
 export const HouseholdTodoBodySchema = z.object({
-  linkedDate: dateString,
   dueDate: dateString,
   text: z.string().trim().min(1).max(200),
 });

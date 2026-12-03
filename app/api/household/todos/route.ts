@@ -44,7 +44,6 @@ export async function POST(request: Request) {
     entry: {
       id: row.id,
       createdAt: row.createdAt.toISOString(),
-      linkedDate: row.linkedDate,
       dueDate: row.dueDate,
       text: row.text,
       done: row.done,

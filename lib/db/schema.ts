@@ -41,12 +41,10 @@ export const referenceRecipes = pgTable('reference_recipes', {
 });
 
 // 할 일: 참고 레시피와 같은 이유(개별 추가/완료/삭제 단위)로 행 단위로 둔다.
-// linkedDate = 연결된 식단 요일의 날짜, dueDate = 실제로 해야 하는 날짜 (둘은 의도적으로 다를 수 있음).
 export const householdTodos = pgTable('household_todos', {
   id: uuid('id').primaryKey().defaultRandom(),
   householdId: uuid('household_id').notNull()
     .references(() => households.id, {onDelete: 'cascade'}),
-  linkedDate: date('linked_date').notNull(),
   dueDate: date('due_date').notNull(),
   text: text('text').notNull(),
   done: boolean('done').notNull().default(false),

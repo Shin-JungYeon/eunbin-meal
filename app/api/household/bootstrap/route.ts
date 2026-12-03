@@ -80,7 +80,6 @@ export async function GET(request: Request) {
   const responseTodos = todoRows.map(row => ({
     id: row.id,
     createdAt: row.createdAt.toISOString(),
-    linkedDate: row.linkedDate,
     dueDate: row.dueDate,
     text: row.text,
     done: row.done,

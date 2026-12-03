@@ -12,7 +12,6 @@ import {List, ListItem} from '@astryxdesign/core/List';
 import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {DateInput} from '@astryxdesign/core/DateInput';
-import {Selector} from '@astryxdesign/core/Selector';
 import {Switch} from '@astryxdesign/core/Switch';
 import {Button} from '@astryxdesign/core/Button';
 import {IconButton} from '@astryxdesign/core/IconButton';
@@ -21,8 +20,8 @@ import {Icon} from '@astryxdesign/core/Icon';
 import type {ISODateString} from '@astryxdesign/core/utils';
 import {TrashIcon} from '@heroicons/react/24/outline';
 import {SHEET_QUERY} from '@/components/RecipeDialog';
-import {addTodo, deleteTodo, sortTodos, toggleTodo, useAllTodosSorted, useTodosForDate, type TodoEntry} from '@/lib/todo';
-import type {DayPlan} from '@/lib/sample-data';
+import {addTodo, deleteTodo, toggleTodo, useAllTodosSorted, type TodoEntry} from '@/lib/todo';
+import {toLocalIso, useTodayIso} from '@/lib/date';
 
 const asISODate = (value: string) => value as ISODateString;
 
@@ -31,27 +30,23 @@ function formatMonthDay(iso: string) {
   return `${m}.${d}`;
 }
 
+const TITLE = '할 일 목록';
+
 export function TodoDialog({
   isOpen,
   onOpenChange,
-  days,
-  filterDate,
 }: {
   isOpen: boolean;
   onOpenChange: (next: boolean) => void;
-  days: DayPlan[];
-  filterDate?: string;
 }) {
   const useSheet = useMediaQuery(SHEET_QUERY);
-  const filterDay = filterDate ? days.find(d => d.date === filterDate) : undefined;
-  const title = filterDay ? `${filterDay.weekday}요일 (${formatMonthDay(filterDay.date)}) 할 일` : '할 일 목록';
-  const body = isOpen ? <TodoDialogBody days={days} filterDate={filterDate} /> : null;
+  const body = isOpen ? <TodoDialogBody /> : null;
 
   if (useSheet) {
     return (
-      <BottomSheet isOpen={isOpen} onOpenChange={onOpenChange} label={title} height="tall">
+      <BottomSheet isOpen={isOpen} onOpenChange={onOpenChange} label={TITLE} height="tall">
         <VStack gap={4}>
-          <Heading level={2}>{title}</Heading>
+          <Heading level={2}>{TITLE}</Heading>
           {body}
         </VStack>
       </BottomSheet>
@@ -60,7 +55,7 @@ export function TodoDialog({
 
   return (
     <Dialog isOpen={isOpen} onOpenChange={onOpenChange} width={480} maxHeight="85dvh">
-      <DialogHeader title={title} onOpenChange={onOpenChange} />
+      <DialogHeader title={TITLE} onOpenChange={onOpenChange} />
       <StackItem size="fill" isScrollable>
         <VStack padding={4} gap={4}>
           {body}
@@ -70,41 +65,24 @@ export function TodoDialog({
   );
 }
 
-function TodoDialogBody({days, filterDate}: {days: DayPlan[]; filterDate?: string}) {
+function TodoDialogBody() {
+  const today = useTodayIso() ?? toLocalIso(new Date());
   const [text, setText] = useState('');
-  const [linkedDate, setLinkedDate] = useState(() => filterDate ?? days[0]?.date ?? '');
-  const [dueDate, setDueDate] = useState(() => filterDate ?? days[0]?.date ?? '');
-  const [dueDateTouched, setDueDateTouched] = useState(false);
+  const [dueDate, setDueDate] = useState(today);
   const [includeDone, setIncludeDone] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const forDate = useTodosForDate(filterDate ?? '__none__');
-  const all = useAllTodosSorted(includeDone);
-  const entries = filterDate ? sortTodos(forDate, true) : all;
-
-  const effectiveLinkedDate = filterDate ?? linkedDate;
-
-  const handleLinkedDateChange = (value: string) => {
-    setLinkedDate(value);
-    if (!dueDateTouched) setDueDate(value);
-  };
-
-  const handleDueDateChange = (value: string | undefined) => {
-    if (!value) return;
-    setDueDate(value);
-    setDueDateTouched(true);
-  };
+  const entries = useAllTodosSorted(includeDone);
 
   const handleSubmit = async () => {
     if (text.trim().length === 0 || isSubmitting) return;
     setIsSubmitting(true);
     setError(null);
     try {
-      await addTodo({linkedDate: effectiveLinkedDate, dueDate, text: text.trim()});
+      await addTodo({dueDate, text: text.trim()});
       setText('');
-      setDueDateTouched(false);
-      setDueDate(effectiveLinkedDate);
+      setDueDate(today);
     } catch (e) {
       setError(e instanceof Error ? e.message : '할 일을 추가하지 못했어요.');
     } finally {
@@ -116,15 +94,11 @@ function TodoDialogBody({days, filterDate}: {days: DayPlan[]; filterDate?: strin
     <VStack gap={4}>
       <VStack gap={3}>
         <TextInput label="할 일" value={text} onChange={setText} isRequired />
-        {!filterDate && (
-          <Selector
-            label="연결할 요일"
-            value={linkedDate}
-            onChange={handleLinkedDateChange}
-            options={days.map(day => ({value: day.date, label: `${day.weekday}요일 ${formatMonthDay(day.date)}`}))}
-          />
-        )}
-        <DateInput label="해야 할 날짜" value={asISODate(dueDate)} onChange={value => handleDueDateChange(value)} />
+        <DateInput
+          label="해야 할 날짜"
+          value={asISODate(dueDate)}
+          onChange={value => value && setDueDate(value)}
+        />
         {error && <Banner status="error" title="할 일을 추가하지 못했어요" description={error} />}
         <Button
           label="추가"
@@ -135,14 +109,12 @@ function TodoDialogBody({days, filterDate}: {days: DayPlan[]; filterDate?: strin
         />
       </VStack>
 
-      {!filterDate && (
-        <Switch label="완료한 항목도 보기" value={includeDone} onChange={setIncludeDone} />
-      )}
+      <Switch label="완료한 항목도 보기" value={includeDone} onChange={setIncludeDone} />
 
       {entries.length > 0 ? (
         <List density="compact" hasDividers>
           {entries.map(entry => (
-            <TodoRow key={entry.id} entry={entry} showLinkedDate={!filterDate} />
+            <TodoRow key={entry.id} entry={entry} />
           ))}
         </List>
       ) : (
@@ -152,11 +124,8 @@ function TodoDialogBody({days, filterDate}: {days: DayPlan[]; filterDate?: strin
   );
 }
 
-function TodoRow({entry, showLinkedDate}: {entry: TodoEntry; showLinkedDate: boolean}) {
+function TodoRow({entry}: {entry: TodoEntry}) {
   const checkboxRef = useRef<HTMLInputElement>(null);
-  const description = showLinkedDate
-    ? `연결: ${formatMonthDay(entry.linkedDate)} · 해야 할 날짜: ${formatMonthDay(entry.dueDate)}`
-    : `해야 할 날짜: ${formatMonthDay(entry.dueDate)}`;
 
   return (
     <ListItem
@@ -177,7 +146,7 @@ function TodoRow({entry, showLinkedDate}: {entry: TodoEntry; showLinkedDate: boo
       }
       description={
         <Text type="supporting" hasStrikethrough={entry.done}>
-          {description}
+          {`해야 할 날짜: ${formatMonthDay(entry.dueDate)}`}
         </Text>
       }
       endContent={

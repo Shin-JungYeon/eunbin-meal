@@ -3,7 +3,6 @@ import {
   addTodo,
   capEntries,
   deleteTodo,
-  filterByLinkedDate,
   hydrateTodos,
   readTodosSorted,
   sortTodos,
@@ -24,7 +23,6 @@ function mk(overrides: Partial<TodoEntry> = {}): TodoEntry {
   return {
     id: 't1',
     createdAt: '2026-11-01T00:00:00.000Z',
-    linkedDate: '2026-12-01',
     dueDate: '2026-11-30',
     text: '소고기 해동',
     done: false,
@@ -64,17 +62,6 @@ describe('capEntries', () => {
   });
 });
 
-describe('filterByLinkedDate', () => {
-  it('returns only entries linked to the given date, ignoring others', () => {
-    const entries = [
-      mk({id: 'a', linkedDate: '2026-12-01'}),
-      mk({id: 'b', linkedDate: '2026-12-02'}),
-      mk({id: 'c', linkedDate: '2026-12-01'}),
-    ];
-    expect(filterByLinkedDate(entries, '2026-12-01').map(e => e.id)).toEqual(['a', 'c']);
-  });
-});
-
 describe('addTodo', () => {
   const saved: TodoEntry = mk({id: 'server-id-1'});
 
@@ -87,7 +74,7 @@ describe('addTodo', () => {
       vi.fn(async () => new Response(JSON.stringify({ok: true, entry: saved}), {status: 200})),
     );
     await expect(
-      addTodo({linkedDate: saved.linkedDate, dueDate: saved.dueDate, text: saved.text}),
+      addTodo({dueDate: saved.dueDate, text: saved.text}),
     ).resolves.toBeUndefined();
     expect(readTodosSorted(true).some(e => e.id === 'server-id-1')).toBe(true);
   });
@@ -99,7 +86,7 @@ describe('addTodo', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ok: false, error: '추가하지 못했어요.'}), {status: 500})),
     );
-    await expect(addTodo({linkedDate: '2026-12-01', dueDate: '2026-11-30', text: 'x'})).rejects.toThrow(
+    await expect(addTodo({dueDate: '2026-11-30', text: 'x'})).rejects.toThrow(
       '추가하지 못했어요',
     );
     expect(readTodosSorted(true)).toHaveLength(before);

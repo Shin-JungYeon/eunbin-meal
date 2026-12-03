@@ -1,7 +1,7 @@
 import {useSyncExternalStore} from 'react';
 import {householdFetch} from './household-client';
 
-// 할 일: 식단 요일에 연결된 "할 일 + 해야 할 날짜"를 household 서버에 저장해 둔다.
+// 할 일: "할 일 + 해야 할 날짜"를 household 서버에 저장해 둔다.
 // lib/reference-recipe.ts와 동일한 이유로(행 단위 추가/완료/삭제) synced-store가 아니라
 // 모듈 클로저 캐시 + 개별 네트워크 호출 패턴을 쓴다.
 
@@ -10,7 +10,6 @@ export const MAX_TODOS = 200;
 export type TodoEntry = {
   id: string;
   createdAt: string;
-  linkedDate: string;
   dueDate: string;
   text: string;
   done: boolean;
@@ -53,17 +52,6 @@ export function sortTodos(entries: TodoEntry[], includeDone: boolean): TodoEntry
   return [...pending, ...done];
 }
 
-/** 연결된 요일 날짜가 일치하는 항목만 남긴다 */
-export function filterByLinkedDate(entries: TodoEntry[], date: string): TodoEntry[] {
-  return entries.filter(e => e.linkedDate === date);
-}
-
-/** 요일 카드 뱃지/연결 할 일 보기용 */
-export function useTodosForDate(date: string): TodoEntry[] {
-  const record = useValue();
-  return filterByLinkedDate(Object.values(record), date);
-}
-
 /** 전체 목록 화면용 */
 export function useAllTodosSorted(includeDone: boolean): TodoEntry[] {
   const record = useValue();
@@ -78,7 +66,7 @@ export function readTodosSorted(includeDone: boolean): TodoEntry[] {
 type HouseholdTodoResponse = {ok: true; entry: TodoEntry} | {ok: false; error?: string};
 
 /** 할 일을 추가한다. 서버가 돌려준 entry로 캐시를 갱신하고, MAX_TODOS 기준으로 자른다 */
-export async function addTodo(input: {linkedDate: string; dueDate: string; text: string}): Promise<void> {
+export async function addTodo(input: {dueDate: string; text: string}): Promise<void> {
   const res = await householdFetch('/api/household/todos', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},

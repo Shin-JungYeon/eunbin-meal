@@ -155,23 +155,23 @@ describe('HouseholdImportRequestSchema', () => {
 
 describe('HouseholdTodoBodySchema', () => {
   it('accepts a well-formed todo body', () => {
-    const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: '소고기 해동'};
+    const body = {dueDate: '2026-11-30', text: '소고기 해동'};
     expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(true);
   });
   it('rejects an empty text', () => {
-    const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: ''};
+    const body = {dueDate: '2026-11-30', text: ''};
     expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
   });
   it('rejects a whitespace-only text', () => {
-    const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: '   '};
+    const body = {dueDate: '2026-11-30', text: '   '};
     expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
   });
   it('rejects text over 200 characters', () => {
-    const body = {linkedDate: '2026-12-01', dueDate: '2026-11-30', text: 'a'.repeat(201)};
+    const body = {dueDate: '2026-11-30', text: 'a'.repeat(201)};
     expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
   });
-  it('rejects a malformed linkedDate', () => {
-    const body = {linkedDate: '2026-13-01', dueDate: '2026-11-30', text: '소고기 해동'};
+  it('rejects a malformed dueDate', () => {
+    const body = {dueDate: '2026-13-01', text: '소고기 해동'};
     expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
   });
 });

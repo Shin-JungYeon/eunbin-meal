@@ -15,7 +15,6 @@ import {Icon} from '@astryxdesign/core/Icon';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Spinner} from '@astryxdesign/core/Spinner';
-import {Badge} from '@astryxdesign/core/Badge';
 import {
   SunIcon,
   MoonIcon,
@@ -33,7 +32,6 @@ import {NoIngredientsDialog} from '@/components/NoIngredientsDialog';
 import {RecipeDialog, type OpenMeal} from '@/components/RecipeDialog';
 import {ShoppingListDialog} from '@/components/ShoppingListDialog';
 import {TodoDialog} from '@/components/TodoDialog';
-import {useTodosForDate} from '@/lib/todo';
 import {MEAL_SLOTS, buildSampleWeek, type DayPlan, type Meal} from '@/lib/sample-data';
 import {SLOT_LABEL, type SlotKey, type Weekday} from '@/lib/meal-plan-schema';
 import {useTodayIso} from '@/lib/date';
@@ -66,7 +64,7 @@ export default function WeeklyPlanPage() {
   const [lastReplaced, setLastReplaced] = useState<string[]>([]);
   const [openMeal, setOpenMeal] = useState<OpenMeal | null>(null);
   const [isShoppingListOpen, setIsShoppingListOpen] = useState(false);
-  const [todoState, setTodoState] = useState<{open: boolean; filterDate?: string}>({open: false});
+  const [isTodoOpen, setIsTodoOpen] = useState(false);
   const bulkFetchStatus = useBulkFetchStatus();
 
   const hasFridge = () => {
@@ -231,7 +229,6 @@ export default function WeeklyPlanPage() {
             onOpenMeal={(slot, slotLabel) =>
               setOpenMeal({meal: day[slot], when: `${day.weekday}요일 ${slotLabel}`})
             }
-            onOpenTodos={date => setTodoState({open: true, filterDate: date})}
             selection={
               isSelecting
                 ? {
@@ -265,16 +262,11 @@ export default function WeeklyPlanPage() {
         variant="secondary"
         width="100%"
         icon={<Icon icon={ClipboardDocumentListIcon} />}
-        onClick={() => setTodoState({open: true, filterDate: undefined})}
+        onClick={() => setIsTodoOpen(true)}
       />
 
       <ShoppingListDialog isOpen={isShoppingListOpen} onOpenChange={setIsShoppingListOpen} days={week} />
-      <TodoDialog
-        isOpen={todoState.open}
-        onOpenChange={next => setTodoState(prev => ({open: next, filterDate: next ? prev.filterDate : undefined}))}
-        days={week}
-        filterDate={todoState.filterDate}
-      />
+      <TodoDialog isOpen={isTodoOpen} onOpenChange={setIsTodoOpen} />
       <RecipeDialog open={openMeal} onClose={() => setOpenMeal(null)} />
     </VStack>
   );
@@ -316,16 +308,12 @@ function DayRow({
   isToday,
   selection,
   onOpenMeal,
-  onOpenTodos,
 }: {
   day: DayPlan;
   isToday: boolean;
   selection?: Selection;
   onOpenMeal: (slot: SlotKey, slotLabel: string) => void;
-  onOpenTodos: (date: string) => void;
 }) {
-  const pendingTodoCount = useTodosForDate(day.date).filter(todo => !todo.done).length;
-
   return (
     <Card padding={3} variant={isToday ? 'yellow' : 'default'} aria-current={isToday ? 'date' : undefined}>
       <HStack gap={3}>
@@ -340,15 +328,6 @@ function DayRow({
             <Text type="supporting" weight="bold" color="primary">
               오늘
             </Text>
-          )}
-          {pendingTodoCount > 0 && (
-            <ClickableCard
-              label={`${day.weekday}요일 할 일 ${pendingTodoCount}개 보기`}
-              onClick={() => onOpenTodos(day.date)}
-              variant="transparent"
-              padding={0}>
-              <Badge variant="neutral" label={String(pendingTodoCount)} />
-            </ClickableCard>
           )}
         </VStack>
         <StackItem size="fill">
