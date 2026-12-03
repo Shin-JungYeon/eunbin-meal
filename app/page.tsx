@@ -63,8 +63,8 @@ export default function WeeklyPlanPage() {
   const [isNoIngredientsOpen, setIsNoIngredientsOpen] = useState(false);
   const [openMeal, setOpenMeal] = useState<OpenMeal | null>(null);
   const [isShoppingListOpen, setIsShoppingListOpen] = useState(false);
-  const [isTodoOpen, setIsTodoOpen] = useState(false);
   const bulkFetchStatus = useBulkFetchStatus();
+  const [isTodoOpen, setIsTodoOpen] = useState(false);
 
   const weekStarts = useMemo(() => {
     const monday = mondayOf(today ?? SSR_FALLBACK_TODAY);
@@ -119,9 +119,15 @@ export default function WeeklyPlanPage() {
     return false;
   };
 
-  const activeWeekStart = weekStarts[activeIndex];
-  const activeDays = useMealPlan(activeWeekStart)?.days ?? buildSampleWeek(activeWeekStart);
-  const activeLabel = WEEK_LABELS[activeIndex];
+  // 장보기 목록은 보고 있는 카드와 무관하게 두 주를 한 목록으로 합쳐 보여준다(어느 주 끼니인지는
+  // 목록 안에서 색으로 구분). 이번 주는 지금처럼 샘플이어도 포함하고, 다음 주는 AI로 짠 식단이
+  // 있을 때만 넣는다 — 아직 안 짠 주의 샘플 메뉴 재료까지 장보기에 섞이면 안 되므로.
+  const thisWeekPlan = useMealPlan(weekStarts[0]);
+  const nextWeekPlan = useMealPlan(weekStarts[1]);
+  const shoppingWeeks = [
+    thisWeekPlan?.days ?? buildSampleWeek(weekStarts[0]),
+    ...(nextWeekPlan ? [nextWeekPlan.days] : []),
+  ];
 
   return (
     <VStack gap={4}>
@@ -165,7 +171,7 @@ export default function WeeklyPlanPage() {
         label={
           bulkFetchStatus
             ? `장보기 목록 레시피 불러오는 중 (${bulkFetchStatus.done}/${bulkFetchStatus.total})`
-            : `${activeLabel} 장보기 목록`
+            : '장보기 목록'
         }
         variant="secondary"
         width="100%"
@@ -184,8 +190,7 @@ export default function WeeklyPlanPage() {
       <ShoppingListDialog
         isOpen={isShoppingListOpen}
         onOpenChange={setIsShoppingListOpen}
-        days={activeDays}
-        weekLabel={activeLabel}
+        weeks={shoppingWeeks}
       />
       <TodoDialog isOpen={isTodoOpen} onOpenChange={setIsTodoOpen} />
       <RecipeDialog open={openMeal} onClose={() => setOpenMeal(null)} />

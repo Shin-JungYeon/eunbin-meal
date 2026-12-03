@@ -1,6 +1,6 @@
 'use client';
 
-import {useRef} from 'react';
+import {Fragment, useRef} from 'react';
 import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
@@ -21,15 +21,26 @@ import {displayIngredientName, ingredientStatus, normalizeIngredientName} from '
 import {MEAL_SLOTS, type DayPlan, type Meal} from '@/lib/sample-data';
 import type {AiRecipe} from '@/lib/recipe-schema';
 
-type WeekMeal = {meal: Meal; when: string};
+// weekIndex: 0 = 이번 주, 1 = 다음 주. "이번 주/다음 주" 문구를 붙이면 한 줄이 너무 길어지므로
+// 끼니 표시("월요일 아침")의 글자 색으로 어느 주인지 구분한다.
+type WeekMeal = {meal: Meal; when: string; weekIndex: number};
 
-function flattenWeek(days: DayPlan[]): WeekMeal[] {
-  return days.flatMap(day =>
-    MEAL_SLOTS.map(slot => ({meal: day[slot.key], when: `${day.weekday}요일 ${slot.label}`})),
+const WEEK_COLOR = ['secondary', 'accent'] as const;
+const WEEK_NAME = ['이번 주', '다음 주'] as const;
+
+function flattenWeeks(weeks: DayPlan[][]): WeekMeal[] {
+  return weeks.flatMap((days, weekIndex) =>
+    days.flatMap(day =>
+      MEAL_SLOTS.map(slot => ({meal: day[slot.key], when: `${day.weekday}요일 ${slot.label}`, weekIndex})),
+    ),
   );
 }
 
-type ShoppingGroup = {key: string; displayName: string; items: {when: string; amount: string}[]};
+type ShoppingGroup = {
+  key: string;
+  displayName: string;
+  items: {when: string; amount: string; weekIndex: number}[];
+};
 
 function buildShoppingGroups(
   weekMeals: WeekMeal[],
@@ -39,7 +50,7 @@ function buildShoppingGroups(
   checked: Set<string>,
 ): ShoppingGroup[] {
   const groups = new Map<string, ShoppingGroup>();
-  weekMeals.forEach(({when}, i) => {
+  weekMeals.forEach(({when, weekIndex}, i) => {
     const recipe = recipes[i];
     if (!recipe) return;
     for (const item of recipe.ingredients) {
@@ -48,7 +59,7 @@ function buildShoppingGroups(
       if (ingredientStatus(item.name, fridge, pantry) !== 'buy' && !checked.has(key)) continue;
       const displayName = displayIngredientName(item.name);
       const group = groups.get(key) ?? {key, displayName, items: []};
-      group.items.push({when, amount: item.amount});
+      group.items.push({when, amount: item.amount, weekIndex});
       groups.set(key, group);
     }
   });
@@ -58,18 +69,17 @@ function buildShoppingGroups(
 export function ShoppingListDialog({
   isOpen,
   onOpenChange,
-  days,
-  weekLabel = '이번 주',
+  weeks,
 }: {
   isOpen: boolean;
   onOpenChange: (next: boolean) => void;
-  days: DayPlan[];
-  weekLabel?: string;
+  /** [이번 주, 다음 주] 순서. 다음 주가 아직 AI로 짜이지 않았으면 이번 주만 넘긴다. */
+  weeks: DayPlan[][];
 }) {
   const useSheet = useMediaQuery(SHEET_QUERY);
-  const title = `${weekLabel} 장보기 목록`;
+  const title = '장보기 목록';
   // 닫혀 있을 때는 계산하지 않는다 (레시피 캐시 키 계산에 현재 시각이 들어가 prerender와 안 맞음)
-  const body = isOpen ? <ShoppingListBody days={days} /> : null;
+  const body = isOpen ? <ShoppingListBody weeks={weeks} /> : null;
 
   if (useSheet) {
     return (
@@ -92,13 +102,13 @@ export function ShoppingListDialog({
   );
 }
 
-function ShoppingListBody({days}: {days: DayPlan[]}) {
+function ShoppingListBody({weeks}: {weeks: DayPlan[][]}) {
   const {fridge, pantry, setFridge} = useIngredients();
   const [checkedKeys, setCheckedKeys] = checkedStore.useValue();
   const checked = new Set(checkedKeys);
   const bulkFetchStatus = useBulkFetchStatus();
 
-  const weekMeals = flattenWeek(days);
+  const weekMeals = flattenWeeks(weeks);
   const recipes = useCachedRecipes(weekMeals.map(w => w.meal));
   const openedCount = recipes.filter(Boolean).length;
   const groups = buildShoppingGroups(weekMeals, recipes, fridge, pantry, checked);
@@ -131,6 +141,19 @@ function ShoppingListBody({days}: {days: DayPlan[]}) {
       <Text type="supporting">
         {openedCount}/{weekMeals.length}끼 레시피 확인함
       </Text>
+
+      {weeks.length > 1 && (
+        <Text type="supporting">
+          {WEEK_NAME.map((name, i) => (
+            <Fragment key={name}>
+              {i > 0 && ' · '}
+              <Text type="inherit" color={WEEK_COLOR[i]} weight={i > 0 ? 'semibold' : undefined}>
+                ● {name}
+              </Text>
+            </Fragment>
+          ))}
+        </Text>
+      )}
 
       {openedCount < weekMeals.length && (
         <Button
@@ -204,7 +227,17 @@ function ShoppingListRow({
       }
       description={
         <Text type="supporting" textWrap="pretty" hasStrikethrough={isChecked}>
-          {group.items.map(item => `${item.when} ${item.amount}`).join(', ')}
+          {group.items.map((item, i) => (
+            <Fragment key={i}>
+              {i > 0 && ', '}
+              <Text
+                type="inherit"
+                color={WEEK_COLOR[item.weekIndex]}
+                weight={item.weekIndex > 0 ? 'semibold' : undefined}>
+                {item.when} {item.amount}
+              </Text>
+            </Fragment>
+          ))}
         </Text>
       }
     />
