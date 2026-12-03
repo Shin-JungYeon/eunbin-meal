@@ -2,7 +2,7 @@ import {and, eq} from 'drizzle-orm';
 import {z} from 'zod';
 import {db} from '@/lib/db/client';
 import {householdTodos} from '@/lib/db/schema';
-import {HouseholdTodoDoneBodySchema} from '@/lib/household-schema';
+import {HouseholdTodoPatchBodySchema} from '@/lib/household-schema';
 import {errorJson, requireHousehold} from '@/lib/household-server';
 
 export async function PATCH(request: Request, {params}: {params: Promise<{id: string}>}) {
@@ -18,14 +18,18 @@ export async function PATCH(request: Request, {params}: {params: Promise<{id: st
 
   let body;
   try {
-    body = HouseholdTodoDoneBodySchema.parse(await request.json());
+    body = HouseholdTodoPatchBodySchema.parse(await request.json());
   } catch {
     return errorJson(400, '요청 형식이 올바르지 않아요.');
   }
 
+  const updates: Partial<{done: boolean; dueDate: string}> = {};
+  if (body.done !== undefined) updates.done = body.done;
+  if (body.dueDate !== undefined) updates.dueDate = body.dueDate;
+
   await db
     .update(householdTodos)
-    .set({done: body.done})
+    .set(updates)
     .where(and(eq(householdTodos.householdId, household.id), eq(householdTodos.id, id)));
 
   return Response.json({ok: true});

@@ -19,9 +19,9 @@ import {IconButton} from '@astryxdesign/core/IconButton';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Icon} from '@astryxdesign/core/Icon';
 import type {ISODateString} from '@astryxdesign/core/utils';
-import {TrashIcon} from '@heroicons/react/24/outline';
+import {TrashIcon, PencilSquareIcon, CheckIcon, XMarkIcon} from '@heroicons/react/24/outline';
 import {SHEET_QUERY} from '@/components/RecipeDialog';
-import {addTodo, deleteTodo, toggleTodo, useAllTodosSorted, type TodoEntry} from '@/lib/todo';
+import {addTodo, deleteTodo, toggleTodo, updateDueDate, useAllTodosSorted, type TodoEntry} from '@/lib/todo';
 import {toLocalIso, useTodayIso} from '@/lib/date';
 
 const asISODate = (value: string) => value as ISODateString;
@@ -127,7 +127,47 @@ function TodoDialogBody() {
 
 function TodoRow({entry, today}: {entry: TodoEntry; today: string}) {
   const checkboxRef = useRef<HTMLInputElement>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftDueDate, setDraftDueDate] = useState(entry.dueDate);
   const isOverdue = !entry.done && entry.dueDate < today;
+
+  const startEdit = () => {
+    setDraftDueDate(entry.dueDate);
+    setIsEditing(true);
+  };
+
+  const save = () => {
+    if (draftDueDate !== entry.dueDate) updateDueDate(entry.id, draftDueDate);
+    setIsEditing(false);
+  };
+
+  if (isEditing) {
+    return (
+      <ListItem
+        label={
+          <DateInput
+            label={`'${entry.text}' 해야 할 날짜 수정`}
+            isLabelHidden
+            value={asISODate(draftDueDate)}
+            onChange={value => value && setDraftDueDate(value)}
+            width="100%"
+          />
+        }
+        endContent={
+          <HStack gap={1}>
+            <IconButton label="수정 저장" icon={<Icon icon={CheckIcon} />} variant="primary" size="sm" onClick={save} />
+            <IconButton
+              label="수정 취소"
+              icon={<Icon icon={XMarkIcon} />}
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsEditing(false)}
+            />
+          </HStack>
+        }
+      />
+    );
+  }
 
   return (
     <ListItem
@@ -161,12 +201,22 @@ function TodoRow({entry, today}: {entry: TodoEntry; today: string}) {
         </HStack>
       }
       endContent={
-        <IconButton
-          label="할 일 삭제"
-          icon={<Icon icon={TrashIcon} />}
-          variant="destructive"
-          onClick={() => deleteTodo(entry.id)}
-        />
+        <HStack gap={1}>
+          <IconButton
+            label={`'${entry.text}' 할 일 수정`}
+            icon={<Icon icon={PencilSquareIcon} />}
+            variant="ghost"
+            size="sm"
+            onClick={startEdit}
+          />
+          <IconButton
+            label={`'${entry.text}' 할 일 삭제`}
+            icon={<Icon icon={TrashIcon} />}
+            variant="ghost"
+            size="sm"
+            onClick={() => deleteTodo(entry.id)}
+          />
+        </HStack>
       }
     />
   );

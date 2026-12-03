@@ -83,12 +83,17 @@ export async function addTodo(input: {dueDate: string; text: string}): Promise<v
   notify();
 }
 
-/** 실패한 PATCH가 이 항목만 되돌린다. 그 사이 다른 변경(다른 토글/추가/삭제/hydrate)이 있었다면
- *  이 항목이 더 이상 낙관적으로 바꾼 그 값이 아니므로(다른 곳에서 이미 덮어썼으므로) 그대로 둔다 */
-function revertIfStillOptimistic(id: string, optimisticDone: boolean, previousDone: boolean) {
+/** 실패한 PATCH가 이 항목의 이 필드만 되돌린다. 그 사이 다른 변경(다른 토글/수정/추가/삭제/hydrate)이
+ *  있었다면 이 필드가 더 이상 낙관적으로 바꾼 그 값이 아니므로(다른 곳에서 이미 덮어썼으므로) 그대로 둔다 */
+function revertFieldIfStillOptimistic<K extends 'done' | 'dueDate'>(
+  id: string,
+  field: K,
+  optimisticValue: TodoEntry[K],
+  previousValue: TodoEntry[K],
+) {
   const current = cache[id];
-  if (!current || current.done !== optimisticDone) return;
-  cache = {...cache, [id]: {...current, done: previousDone}};
+  if (!current || current[field] !== optimisticValue) return;
+  cache = {...cache, [id]: {...current, [field]: previousValue}};
   notify();
 }
 
@@ -107,10 +112,31 @@ export function toggleTodo(id: string, done: boolean): void {
     body: JSON.stringify({done}),
   })
     .then(res => {
-      if (!res.ok) revertIfStillOptimistic(id, done, previousDone);
+      if (!res.ok) revertFieldIfStillOptimistic(id, 'done', done, previousDone);
     })
     .catch(() => {
-      revertIfStillOptimistic(id, done, previousDone);
+      revertFieldIfStillOptimistic(id, 'done', done, previousDone);
+    });
+}
+
+/** 해야 할 날짜를 낙관적으로 갱신한다. PATCH가 실패하면 이 항목만 이전 값으로 되돌린다 */
+export function updateDueDate(id: string, dueDate: string): void {
+  const existing = cache[id];
+  if (!existing) return;
+  const previousDueDate = existing.dueDate;
+  cache = {...cache, [id]: {...existing, dueDate}};
+  notify();
+
+  householdFetch(`/api/household/todos/${id}`, {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({dueDate}),
+  })
+    .then(res => {
+      if (!res.ok) revertFieldIfStillOptimistic(id, 'dueDate', dueDate, previousDueDate);
+    })
+    .catch(() => {
+      revertFieldIfStillOptimistic(id, 'dueDate', dueDate, previousDueDate);
     });
 }
 

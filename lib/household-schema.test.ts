@@ -8,7 +8,7 @@ import {
   HouseholdReferenceRecipeBodySchema,
   HouseholdSettingsBodySchema,
   HouseholdTodoBodySchema,
-  HouseholdTodoDoneBodySchema,
+  HouseholdTodoPatchBodySchema,
 } from './household-schema';
 
 describe('HouseholdJoinRequestSchema', () => {
@@ -176,11 +176,23 @@ describe('HouseholdTodoBodySchema', () => {
   });
 });
 
-describe('HouseholdTodoDoneBodySchema', () => {
+describe('HouseholdTodoPatchBodySchema', () => {
   it('accepts {done: boolean}', () => {
-    expect(HouseholdTodoDoneBodySchema.safeParse({done: true}).success).toBe(true);
+    expect(HouseholdTodoPatchBodySchema.safeParse({done: true}).success).toBe(true);
+  });
+  it('accepts {dueDate}', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({dueDate: '2026-12-10'}).success).toBe(true);
+  });
+  it('accepts both done and dueDate together', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({done: true, dueDate: '2026-12-10'}).success).toBe(true);
   });
   it('rejects a non-boolean done', () => {
-    expect(HouseholdTodoDoneBodySchema.safeParse({done: 'yes'}).success).toBe(false);
+    expect(HouseholdTodoPatchBodySchema.safeParse({done: 'yes'}).success).toBe(false);
+  });
+  it('rejects a malformed dueDate', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({dueDate: '2026-13-01'}).success).toBe(false);
+  });
+  it('rejects an empty body (neither done nor dueDate)', () => {
+    expect(HouseholdTodoPatchBodySchema.safeParse({}).success).toBe(false);
   });
 });

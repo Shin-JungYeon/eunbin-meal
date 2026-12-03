@@ -7,6 +7,7 @@ import {
   readTodosSorted,
   sortTodos,
   toggleTodo,
+  updateDueDate,
   type TodoEntry,
 } from './todo';
 
@@ -132,6 +133,30 @@ describe('toggleTodo', () => {
     await new Promise(r => setTimeout(r, 0));
     expect(readTodosSorted(true).find(e => e.id === 'a')?.done).toBe(false);
     expect(readTodosSorted(true).find(e => e.id === 'b')?.done).toBe(true);
+  });
+});
+
+describe('updateDueDate', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('optimistically updates dueDate, then keeps it on a successful PATCH', async () => {
+    stubHouseholdCode('TESTCODE');
+    hydrateTodos([mk({id: 'due-1', dueDate: '2026-11-30'})]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ok: true}), {status: 200})));
+    updateDueDate('due-1', '2026-12-10');
+    expect(readTodosSorted(true).find(e => e.id === 'due-1')?.dueDate).toBe('2026-12-10');
+    await new Promise(r => setTimeout(r, 0));
+    expect(readTodosSorted(true).find(e => e.id === 'due-1')?.dueDate).toBe('2026-12-10');
+  });
+
+  it('rolls back the optimistic dueDate when the PATCH fails', async () => {
+    stubHouseholdCode('TESTCODE');
+    hydrateTodos([mk({id: 'due-2', dueDate: '2026-11-30'})]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ok: false}), {status: 500})));
+    updateDueDate('due-2', '2026-12-10');
+    expect(readTodosSorted(true).find(e => e.id === 'due-2')?.dueDate).toBe('2026-12-10');
+    await new Promise(r => setTimeout(r, 0));
+    expect(readTodosSorted(true).find(e => e.id === 'due-2')?.dueDate).toBe('2026-11-30');
   });
 });
 

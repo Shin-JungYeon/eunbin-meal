@@ -121,4 +121,10 @@ export const HouseholdTodoBodySchema = z.object({
 
 export type HouseholdTodoBody = z.infer<typeof HouseholdTodoBodySchema>;
 
-export const HouseholdTodoDoneBodySchema = z.object({done: z.boolean()});
+export const HouseholdTodoPatchBodySchema = z
+  .object({done: z.boolean().optional(), dueDate: dateString.optional()})
+  .refine(body => body.done !== undefined || body.dueDate !== undefined, {
+    message: 'done 또는 dueDate 중 하나는 있어야 해요.',
+  });
+
+export type HouseholdTodoPatchBody = z.infer<typeof HouseholdTodoPatchBodySchema>;
