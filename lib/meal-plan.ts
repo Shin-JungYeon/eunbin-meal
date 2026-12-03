@@ -1,11 +1,11 @@
-import {useCallback, useState} from 'react';
-import {createSyncedStore} from './synced-store';
+import {useCallback, useState, useSyncExternalStore} from 'react';
+import {householdFetch, reportSyncFailure, reportSyncSuccess} from './household-client';
 import {settingsStore} from './settings';
 import {ingredientsStore} from './ingredients';
-import {mondayOf, toLocalIso} from './age';
+import {addDays, parseLocalIso, toLocalIso} from './age';
 import {checkedStore} from './shopping-checked';
-import type {DayPlan} from './sample-data';
-import {WEEKDAYS, type MealPlanRequest, type MealPlanResponse, type SlotKey, type Weekday} from './meal-plan-schema';
+import type {DayPlan, Meal} from './sample-data';
+import type {MealPlanRequest, MealPlanResponse, MealReplacement, SlotKey, Weekday} from './meal-plan-schema';
 import {readReferenceRecipesForPrompt} from './reference-recipe';
 
 export type GeneratedPlan = {
@@ -17,27 +17,81 @@ export type GeneratedPlan = {
   createdAt: string;
 };
 
-export const mealPlanStore = createSyncedStore<GeneratedPlan | null>(
-  null,
-  raw => {
-    const data = raw as GeneratedPlan | null;
-    return data && Array.isArray(data.days) && data.days.length === WEEKDAYS.length ? data : null;
-  },
-  {put: '/api/household/meal-plan'},
-);
+export type MealTarget = {weekday: Weekday; slot: SlotKey};
 
-// mondayOf는 lib/age.ts(React 의존 없는 순수 날짜 모듈)에 정의돼 있다 — 서버 전용 라우트에서도
-// 안전하게 import하기 위함(이 파일은 createSyncedStore를 통해 React에 의존하므로, 서버 라우트가
-// 이 파일 자체를 import하면 Next.js가 RSC 빌드 에러를 낸다). 여기서는 기존 호출자를 위해 재노출한다.
-export {mondayOf};
-
-function addDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return toLocalIso(next);
+/** AI가 돌려준 요일별 메뉴(weekday+breakfast+dinner)에 weekStart를 기준으로 실제 날짜를 채워 넣는다.
+ *  정확히 7개, 월~일 순서라고 가정한다(서버가 이미 그 순서로 정렬해 돌려준다). */
+export function buildAnchoredDays(
+  days: {weekday: Weekday; breakfast: Meal; dinner: Meal}[],
+  weekStart: string,
+): DayPlan[] {
+  const monday = parseLocalIso(weekStart);
+  return days.map((day, i) => ({...day, date: addDays(monday, i)}));
 }
 
-export type MealTarget = {weekday: Weekday; slot: SlotKey};
+/** 바꿔 달라고 한 끼니만 교체하고 나머지는 그대로 둔다 */
+export function mergeReplacements(days: DayPlan[], replacements: MealReplacement[]): DayPlan[] {
+  return days.map(day => {
+    const next = {...day};
+    for (const r of replacements) {
+      if (r.weekday === day.weekday) next[r.slot] = {menu: r.menu, sides: r.sides};
+    }
+    return next;
+  });
+}
+
+// --- 주별 식단 캐시 (행 단위: reference-recipe.ts/todo.ts와 동일한 모듈 클로저 캐시 패턴).
+// household_meal_plans가 이미 (householdId, weekStart) 복합키라 여러 주가 동시에 쌓이므로,
+// 단일 블롭을 주고받는 synced-store 대신 주(weekStart)마다 독립적으로 저장한다.
+const EMPTY: Record<string, GeneratedPlan> = {};
+let cache: Record<string, GeneratedPlan> = EMPTY;
+const listeners = new Set<() => void>();
+
+function notify() {
+  listeners.forEach(listener => listener());
+}
+
+export function readMealPlan(weekStart: string): GeneratedPlan | null {
+  return cache[weekStart] ?? null;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** 특정 주(weekStart)의 식단을 구독한다 */
+export function useMealPlan(weekStart: string): GeneratedPlan | null {
+  return useSyncExternalStore(subscribe, () => readMealPlan(weekStart), () => null);
+}
+
+/** 부트스트랩에서 서버가 돌려준 모든 주로 캐시를 통째로 교체한다 */
+export function hydrateMealPlans(plans: GeneratedPlan[]): void {
+  cache = Object.fromEntries(plans.map(p => [p.days[0].date, p]));
+  notify();
+}
+
+/** 이 주의 식단을 캐시에 낙관적으로 반영하고 서버에 저장한다. 저장이 실패해도 캐시는 되돌리지
+ *  않는다 — createSyncedStore의 write()/putToServer와 동일한 계약: 캐시는 항상 최신 로컬 값을
+ *  유지하고, 서버 저장 실패는 household-client의 전역 동기화 배너(reportSyncFailure)로만 알린다.
+ *  AI 생성 자체는 이미 성공했으므로 이 실패가 generate()/regenerate()의 "식단을 짜지 못했어요"
+ *  에러로 둔갑하면 안 된다. */
+function saveMealPlan(plan: GeneratedPlan): void {
+  cache = {...cache, [plan.days[0].date]: plan};
+  notify();
+  householdFetch('/api/household/meal-plan', {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(plan),
+  })
+    .then(res => {
+      if (!res.ok) throw new Error(`동기화 실패 (${res.status})`);
+      reportSyncSuccess();
+    })
+    .catch(() => reportSyncFailure());
+}
 
 function buildBaseRequest(today: string): MealPlanRequest {
   const settings = settingsStore.read();
@@ -90,16 +144,15 @@ export function useGenerateMealPlan() {
     }
   }, []);
 
-  /** 일주일 전체를 새로 짠다 */
+  /** weekStart(그 주의 월요일)의 일주일 전체를 새로 짠다. 나이 계산 등에 쓰는 today는 항상 실제 오늘이다. */
   const generate = useCallback(
-    () =>
+    (weekStart: string) =>
       run(async () => {
         const today = toLocalIso(new Date());
         const data = await postMealPlan(buildBaseRequest(today));
         if (data.mode !== 'full') throw new Error('AI 응답 형식이 올바르지 않아요.');
-        const monday = mondayOf(today);
-        mealPlanStore.write({
-          days: data.plan.days.map((day, i) => ({...day, date: addDays(monday, i)})),
+        saveMealPlan({
+          days: buildAnchoredDays(data.plan.days, weekStart),
           tip: data.plan.tip,
           warnings: data.warnings,
           createdAt: new Date().toISOString(),
@@ -111,12 +164,12 @@ export function useGenerateMealPlan() {
     [run],
   );
 
-  /** 지금 식단에서 고른 끼니만 새로 짠다 */
+  /** weekStart 주의 식단에서 고른 끼니만 새로 짠다 */
   const regenerate = useCallback(
-    (targets: MealTarget[]) =>
+    (targets: MealTarget[], weekStart: string) =>
       run(async () => {
-        const plan = mealPlanStore.read();
-        if (!plan) throw new Error('먼저 AI로 이번 주 식단을 짜 주세요.');
+        const plan = readMealPlan(weekStart);
+        if (!plan) throw new Error('먼저 AI로 이 주 식단을 짜 주세요.');
         const data = await postMealPlan({
           ...buildBaseRequest(toLocalIso(new Date())),
           regenerate: {
@@ -130,16 +183,10 @@ export function useGenerateMealPlan() {
         });
         if (data.mode !== 'partial') throw new Error('AI 응답 형식이 올바르지 않아요.');
         // 응답을 기다리는 동안 바뀌었을 수 있으니 최신 식단에 덮어쓴다
-        const latest = mealPlanStore.read() ?? plan;
-        mealPlanStore.write({
+        const latest = readMealPlan(weekStart) ?? plan;
+        saveMealPlan({
           ...latest,
-          days: latest.days.map(day => {
-            const next = {...day};
-            for (const r of data.replacements) {
-              if (r.weekday === day.weekday) next[r.slot] = {menu: r.menu, sides: r.sides};
-            }
-            return next;
-          }),
+          days: mergeReplacements(latest.days, data.replacements),
           warnings: data.warnings,
           createdAt: new Date().toISOString(),
         });
