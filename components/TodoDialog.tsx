@@ -5,6 +5,7 @@ import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {VStack} from '@astryxdesign/core/VStack';
+import {HStack} from '@astryxdesign/core/HStack';
 import {StackItem} from '@astryxdesign/core/Stack';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Text} from '@astryxdesign/core/Text';
@@ -114,7 +115,7 @@ function TodoDialogBody() {
       {entries.length > 0 ? (
         <List density="compact" hasDividers>
           {entries.map(entry => (
-            <TodoRow key={entry.id} entry={entry} />
+            <TodoRow key={entry.id} entry={entry} today={today} />
           ))}
         </List>
       ) : (
@@ -124,8 +125,9 @@ function TodoDialogBody() {
   );
 }
 
-function TodoRow({entry}: {entry: TodoEntry}) {
+function TodoRow({entry, today}: {entry: TodoEntry; today: string}) {
   const checkboxRef = useRef<HTMLInputElement>(null);
+  const isOverdue = !entry.done && entry.dueDate < today;
 
   return (
     <ListItem
@@ -145,9 +147,14 @@ function TodoRow({entry}: {entry: TodoEntry}) {
         </Text>
       }
       description={
-        <Text type="supporting" hasStrikethrough={entry.done}>
-          {`해야 할 날짜: ${formatMonthDay(entry.dueDate)}`}
-        </Text>
+        <HStack gap={1} vAlign="center">
+          {isOverdue && <Icon icon="warning" size="sm" color="warning" label="날짜가 지났어요" />}
+          <Text type="supporting" hasStrikethrough={entry.done}>
+            {isOverdue
+              ? `날짜가 지났어요 · 해야 할 날짜: ${formatMonthDay(entry.dueDate)}`
+              : `해야 할 날짜: ${formatMonthDay(entry.dueDate)}`}
+          </Text>
+        </HStack>
       }
       endContent={
         <IconButton
