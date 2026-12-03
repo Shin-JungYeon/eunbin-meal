@@ -99,6 +99,7 @@ function TodoDialogBody() {
           label="해야 할 날짜"
           value={asISODate(dueDate)}
           onChange={value => value && setDueDate(value)}
+          min={asISODate(today)}
         />
         {error && <Banner status="error" title="할 일을 추가하지 못했어요" description={error} />}
         <Button
@@ -150,6 +151,7 @@ function TodoRow({entry, today}: {entry: TodoEntry; today: string}) {
             isLabelHidden
             value={asISODate(draftDueDate)}
             onChange={value => value && setDraftDueDate(value)}
+            min={asISODate(today)}
             width="100%"
           />
         }
