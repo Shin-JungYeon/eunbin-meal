@@ -7,6 +7,18 @@ export function toLocalIso(date: Date) {
   return `${y}-${m}-${d}`;
 }
 
+export function addDays(date: Date, days: number): string {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return toLocalIso(next);
+}
+
+/** 'YYYY-MM-DD' → 로컬 자정 Date. new Date(iso)는 UTC로 해석돼 타임존에 따라 하루 밀릴 수 있다. */
+export function parseLocalIso(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
 /** 생년월일부터 기준일까지 만 개월 수. 생일이 기준일보다 뒤면 null. */
 export function ageInMonths(birthIso: string, todayIso: string): number | null {
   const [by, bm, bd] = birthIso.split('-').map(Number);
