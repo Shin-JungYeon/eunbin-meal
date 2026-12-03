@@ -148,8 +148,12 @@ function TodoRow({entry, today}: {entry: TodoEntry; today: string}) {
       }
       description={
         <HStack gap={1} vAlign="center">
-          {isOverdue && <Icon icon="warning" size="sm" color="warning" label="날짜가 지났어요" />}
-          <Text type="supporting" hasStrikethrough={entry.done}>
+          {isOverdue && <Icon icon="warning" size="sm" color="error" label="날짜가 지났어요" />}
+          <Text
+            type="supporting"
+            hasStrikethrough={entry.done}
+            style={isOverdue ? {color: 'var(--color-error)'} : undefined}
+          >
             {isOverdue
               ? `날짜가 지났어요 · 해야 할 날짜: ${formatMonthDay(entry.dueDate)}`
               : `해야 할 날짜: ${formatMonthDay(entry.dueDate)}`}
