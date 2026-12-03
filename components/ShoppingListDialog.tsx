@@ -21,8 +21,6 @@ import {displayIngredientName, ingredientStatus, normalizeIngredientName} from '
 import {MEAL_SLOTS, type DayPlan, type Meal} from '@/lib/sample-data';
 import type {AiRecipe} from '@/lib/recipe-schema';
 
-const TITLE = '이번 주 장보기 목록';
-
 type WeekMeal = {meal: Meal; when: string};
 
 function flattenWeek(days: DayPlan[]): WeekMeal[] {
@@ -61,20 +59,23 @@ export function ShoppingListDialog({
   isOpen,
   onOpenChange,
   days,
+  weekLabel = '이번 주',
 }: {
   isOpen: boolean;
   onOpenChange: (next: boolean) => void;
   days: DayPlan[];
+  weekLabel?: string;
 }) {
   const useSheet = useMediaQuery(SHEET_QUERY);
+  const title = `${weekLabel} 장보기 목록`;
   // 닫혀 있을 때는 계산하지 않는다 (레시피 캐시 키 계산에 현재 시각이 들어가 prerender와 안 맞음)
   const body = isOpen ? <ShoppingListBody days={days} /> : null;
 
   if (useSheet) {
     return (
-      <BottomSheet isOpen={isOpen} onOpenChange={onOpenChange} label={TITLE} height="tall">
+      <BottomSheet isOpen={isOpen} onOpenChange={onOpenChange} label={title} height="tall">
         <VStack gap={4}>
-          <Heading level={2}>{TITLE}</Heading>
+          <Heading level={2}>{title}</Heading>
           {body}
         </VStack>
       </BottomSheet>
@@ -83,7 +84,7 @@ export function ShoppingListDialog({
 
   return (
     <Dialog isOpen={isOpen} onOpenChange={onOpenChange} width={480} maxHeight="85dvh">
-      <DialogHeader title={TITLE} onOpenChange={onOpenChange} />
+      <DialogHeader title={title} onOpenChange={onOpenChange} />
       <StackItem size="fill" isScrollable>
         <VStack padding={4}>{body}</VStack>
       </StackItem>
