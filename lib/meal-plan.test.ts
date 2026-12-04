@@ -192,3 +192,37 @@ describe('hydrateMealPlans retries a previously-failed save', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('saveMealPlan sends same-week saves to the network in call order', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('does not start the second PUT until the first one settles', async () => {
+    stubHouseholdCode('TESTCODE');
+    const weekStart = '2027-03-01';
+    const sentTips: string[] = [];
+    const pending: {resolve: (() => void) | null} = {resolve: null};
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      const body = JSON.parse(init!.body as string) as GeneratedPlan;
+      sentTips.push(body.tip);
+      if (sentTips.length === 1) {
+        return new Promise<Response>(resolve => {
+          pending.resolve = () => resolve(new Response(JSON.stringify({ok: true}), {status: 200}));
+        });
+      }
+      return Promise.resolve(new Response(JSON.stringify({ok: true}), {status: 200}));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    saveMealPlan({...mkPlan(weekStart), tip: 'first'});
+    saveMealPlan({...mkPlan(weekStart), tip: 'second'});
+    await new Promise(r => setTimeout(r, 0));
+
+    expect(sentTips).toEqual(['first']); // 두 번째 저장은 첫 번째가 끝나기 전엔 네트워크로 안 나간다
+
+    pending.resolve?.();
+    await new Promise(r => setTimeout(r, 0));
+    await new Promise(r => setTimeout(r, 0));
+
+    expect(sentTips).toEqual(['first', 'second']);
+  });
+});

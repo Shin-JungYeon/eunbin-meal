@@ -79,6 +79,10 @@ export function useMealPlan(weekStart: string): GeneratedPlan | null {
 let version: Record<string, number> = {};
 let inFlight: Record<string, number> = {};
 let lastPutFailed: Record<string, boolean> = {};
+// 주(weekStart)별 PUT 체인 — 같은 주를 짧은 시간에 두 번 저장해도 네트워크에는 호출 순서대로
+// 나가게 한다(synced-store.ts의 pendingPut과 같은 목적). 체인이 없으면 두 PUT이 동시에 나가
+// 응답이 역전될 때(나중에 보낸 게 먼저 도착) 서버에 더 오래된 값이 남을 수 있다.
+let putChain: Record<string, Promise<void>> = {};
 
 function isDirty(weekStart: string): boolean {
   return (inFlight[weekStart] ?? 0) > 0 || lastPutFailed[weekStart] === true;
@@ -92,23 +96,26 @@ export function snapshotMealPlanVersions(): Record<string, number> {
 function putMealPlan(plan: GeneratedPlan): void {
   const weekStart = plan.days[0].date;
   inFlight[weekStart] = (inFlight[weekStart] ?? 0) + 1;
-  householdFetch('/api/household/meal-plan', {
-    method: 'PUT',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(plan),
-  })
-    .then(res => {
-      if (!res.ok) throw new Error(`동기화 실패 (${res.status})`);
-      lastPutFailed[weekStart] = false;
-      reportSyncSuccess();
+  const previous = putChain[weekStart] ?? Promise.resolve();
+  putChain[weekStart] = previous.then(() =>
+    householdFetch('/api/household/meal-plan', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(plan),
     })
-    .catch(() => {
-      lastPutFailed[weekStart] = true;
-      reportSyncFailure();
-    })
-    .finally(() => {
-      inFlight[weekStart] = Math.max(0, (inFlight[weekStart] ?? 1) - 1);
-    });
+      .then(res => {
+        if (!res.ok) throw new Error(`동기화 실패 (${res.status})`);
+        lastPutFailed[weekStart] = false;
+        reportSyncSuccess();
+      })
+      .catch(() => {
+        lastPutFailed[weekStart] = true;
+        reportSyncFailure();
+      })
+      .finally(() => {
+        inFlight[weekStart] = Math.max(0, (inFlight[weekStart] ?? 1) - 1);
+      }),
+  );
 }
 
 /** 부트스트랩에서 서버가 돌려준 주들로 캐시를 교체한다. dirty한 주(아직 서버에 반영되지 않은

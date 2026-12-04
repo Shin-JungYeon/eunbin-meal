@@ -24,15 +24,15 @@ function ensureFlushListenerAttached() {
 /**
  * 서버(household)와 동기화되는 값 하나를 들고 있는 스토어.
  * - localStorage에는 쓰지 않는다 (서버가 원본). read()는 메모리 캐시를 그대로 돌려준다.
- * - write()는 낙관적으로 메모리를 즉시 갱신하고, 같은 브라우저의 다른 탭에는 BroadcastChannel로,
- *   서버에는 (디바운스 + 합치기를 거친) 백그라운드 PUT으로 알린다.
- * - 다른 기기의 변경사항을 받아오는 건 이 모듈의 일이 아니다 (onRefresh + 부트스트랩이 담당).
- *   단, 아직 서버에 반영되지 않은 로컬 변경이 있으면(dirty) hydrate()가 그 변경을 덮어쓰지 않는다.
+ * - write()는 낙관적으로 메모리를 즉시 갱신하고, 서버에는 (디바운스 + 합치기를 거친) 백그라운드
+ *   PUT으로 알린다.
+ * - 다른 기기(또는 같은 브라우저의 다른 탭)의 변경사항을 받아오는 건 이 모듈의 일이 아니다
+ *   (onRefresh + 부트스트랩이 포커스/가시성 변화 때마다 다시 받아온다). 단, 아직 서버에 반영되지
+ *   않은 로컬 변경이 있으면(dirty) hydrate()가 그 변경을 덮어쓰지 않는다.
  */
 export function createSyncedStore<T>(fallback: T, parse: (raw: unknown) => T, config: {put: string}) {
   let cached: T = fallback;
   const listeners = new Set<() => void>();
-  const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('eunbin-meal-sync:' + config.put) : null;
   // PUT 순서를 보장하기 위한 체인. 디바운스로 합쳐진 PUT이 여러 번 나가더라도 서버에는 호출 순서대로
   // 도착한다(그래야 read-modify-write를 하는 settings.ts/ingredients.ts 같은 호출자가 먼저 보낸 변경을
   // 나중에 보낸 요청이 덮어쓰는 역전을 피할 수 있다). 한 번에 PUT 하나만 진행된다.
@@ -54,17 +54,11 @@ export function createSyncedStore<T>(fallback: T, parse: (raw: unknown) => T, co
     listeners.forEach(listener => listener());
   }
 
-  /** 다른 탭(브로드캐스트) 또는 부트스트랩에서 온 값을 반영한다. 서버로 다시 PUT하지 않는다 */
+  /** 부트스트랩에서 온 값을 반영한다. 서버로 다시 PUT하지 않는다 */
   function applyIncoming(raw: unknown) {
     cached = parse(raw);
     notify();
   }
-
-  // 스토어는 모듈 생명주기 동안 하나뿐인 싱글톤이므로, 채널 메시지는 구독자(useValue)가
-  // 있든 없든 항상 받아 cached에 반영해야 한다. subscribe() 안에서만 붙이면, 아무 컴포넌트도
-  // 마운트돼 있지 않을 때 온 메시지를 놓쳐 read()가 오래된 값을 돌려주고, 그 상태에서
-  // read-modify-write를 하면 다른 탭의 변경을 덮어쓰게 된다. 그래서 여기서(스토어 생성 시) 한 번만 단다.
-  channel?.addEventListener('message', (e: MessageEvent) => applyIncoming(e.data));
 
   function read(): T {
     return cached;
@@ -110,12 +104,11 @@ export function createSyncedStore<T>(fallback: T, parse: (raw: unknown) => T, co
   flushers.add(() => flush(true));
   ensureFlushListenerAttached();
 
-  /** 메모리 캐시를 즉시 갱신한다(항상 성공으로 반환). 다른 탭에는 즉시, 서버에는 디바운스 후 전파한다 */
+  /** 메모리 캐시를 즉시 갱신한다(항상 성공으로 반환). 서버에는 디바운스 후 전파한다 */
   function write(next: T): boolean {
     cached = next;
     version++;
     notify();
-    channel?.postMessage(next);
     // 연달은 write는 하나로 합친다: 대기 중인 값만 최신으로 바꾸고 타이머를 다시 건다.
     queued = {value: next};
     if (debounceTimer !== null) clearTimeout(debounceTimer);
