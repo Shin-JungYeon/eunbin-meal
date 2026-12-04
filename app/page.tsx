@@ -147,6 +147,12 @@ export default function WeeklyPlanPage() {
             // 갱신만 된다.
             <VStack key={i} width={pageWidth > 0 ? pageWidth : '100%'} gap={4}>
               <WeekCard
+                // WeekCard 자체는 weekStart로 키를 준다: 날짜가 바뀌어 같은 인덱스가 다른 주를
+                // 가리키게 되면(자정을 넘김) "골라서 다시 짜기" 선택·에러 배너·"메뉴를 새로
+                // 짰어요" 안내 같은 카드 내부 state가 새 주로 넘어가지 않고 깨끗이 초기화된다.
+                // 바깥 VStack(슬라이드 래퍼)은 key={i}를 유지해 IntersectionObserver가 관찰하는
+                // DOM 노드 자체는 안 바뀐다.
+                key={weekStart}
                 weekStart={weekStart}
                 weekLabel={WEEK_LABELS[i]}
                 today={today}

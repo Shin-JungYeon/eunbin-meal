@@ -14,12 +14,13 @@ import {Button} from '@astryxdesign/core/Button';
 import {Icon} from '@astryxdesign/core/Icon';
 import {SparklesIcon} from '@heroicons/react/24/outline';
 import {SHEET_QUERY} from '@/components/RecipeDialog';
-import {checkedStore} from '@/lib/shopping-checked';
+import {checkedStore, useResetCheckedOnWeekChange} from '@/lib/shopping-checked';
 import {useCachedRecipes, useBulkFetchStatus, fetchMissingRecipes} from '@/lib/recipe';
 import {useIngredients} from '@/lib/ingredients';
 import {displayIngredientName, ingredientStatus, normalizeIngredientName} from '@/lib/shopping';
 import {MEAL_SLOTS, type DayPlan, type Meal} from '@/lib/sample-data';
 import type {AiRecipe} from '@/lib/recipe-schema';
+import {mondayOf, toLocalIso, useTodayIso} from '@/lib/date';
 
 // weekIndex: 0 = 이번 주, 1 = 다음 주. "이번 주/다음 주" 문구를 붙이면 한 줄이 너무 길어지므로
 // 끼니 표시("월요일 아침")의 글자 색으로 어느 주인지 구분한다.
@@ -103,6 +104,10 @@ export function ShoppingListDialog({
 }
 
 function ShoppingListBody({weeks}: {weeks: DayPlan[][]}) {
+  const today = useTodayIso();
+  // 체크는 재료 이름으로만 저장돼 어느 주 것인지 구분이 없다 — 실제 "이번 주"가 바뀌면(달력이
+  // 넘어가면) 체크를 통째로 비워서, 지난주에 산 재료가 새 주 목록에서도 "샀음"으로 남지 않게 한다.
+  useResetCheckedOnWeekChange(today ? toLocalIso(mondayOf(today)) : null);
   const {fridge, pantry, setFridge} = useIngredients();
   const [checkedKeys, setCheckedKeys] = checkedStore.useValue();
   const checked = new Set(checkedKeys);
