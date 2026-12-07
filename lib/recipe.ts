@@ -42,7 +42,7 @@ function useValue(): Record<string, CachedRecipe> {
 }
 
 /** 메뉴·곁들임·식단 단계·못 먹는 재료가 같으면 같은 레시피를 쓴다 */
-function cacheKey(meal: Meal) {
+export function cacheKey(meal: Meal) {
   const settings = settingsStore.read();
   const months = settings.birthDate
     ? ageInMonths(settings.birthDate, toLocalIso(new Date()))
