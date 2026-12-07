@@ -1,8 +1,10 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import * as householdClient from './household-client';
 import {
   hydrateLikedMenus,
   likedMenuKey,
   likeMenu,
+  likeMenuSafely,
   selectLikedMenusForPrompt,
   unlikeMenu,
   type LikedMenuEntry,
@@ -83,5 +85,53 @@ describe('selectLikedMenusForPrompt', () => {
     hydrateLikedMenus([mk({itemKey: 'c'.repeat(16), summary: '첫 문장입니다. '.repeat(30)})]);
     const [result] = selectLikedMenusForPrompt();
     expect(result.summary.endsWith('.')).toBe(true);
+  });
+
+  it('keeps only the most recent entry per name, so a repeated side does not crowd out other liked menus', () => {
+    hydrateLikedMenus([
+      mk({itemKey: 'd'.repeat(16), name: '바나나', summary: '첫 번째로 좋아요 누른 바나나', createdAt: '2026-12-01T00:00:00.000Z'}),
+      mk({itemKey: 'e'.repeat(16), name: '바나나', summary: '두 번째로 좋아요 누른 바나나', createdAt: '2026-12-03T00:00:00.000Z'}),
+      mk({itemKey: 'f'.repeat(16), name: '소고기 애호박죽', createdAt: '2026-12-02T00:00:00.000Z'}),
+    ]);
+
+    const result = selectLikedMenusForPrompt();
+
+    const bananaEntries = result.filter(e => e.title === '바나나');
+    expect(bananaEntries).toHaveLength(1);
+    expect(bananaEntries[0].summary).toBe('두 번째로 좋아요 누른 바나나'); // 더 최근 것만 남는다
+    expect(result.some(e => e.title === '소고기 애호박죽')).toBe(true); // 다른 메뉴는 밀려나지 않는다
+  });
+});
+
+describe('likeMenuSafely', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const input = {
+    itemKey: 'g'.repeat(16),
+    kind: 'main' as const,
+    name: '소고기 애호박죽',
+    summary: '요약',
+    ingredients: [],
+    steps: [],
+  };
+
+  it('does not throw or leave an unhandled rejection when the save fails', async () => {
+    stubHouseholdCode('TESTCODE');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ok: false}), {status: 500})));
+
+    expect(() => likeMenuSafely(input)).not.toThrow();
+    // likeMenu의 실패가 여기서 처리되지 않으면 vitest가 unhandled rejection으로 이 테스트를 실패시킨다.
+    await new Promise(r => setTimeout(r, 0));
+  });
+
+  it('reports a sync failure so the user sees the global sync banner', async () => {
+    stubHouseholdCode('TESTCODE');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ok: false}), {status: 500})));
+    const reportSpy = vi.spyOn(householdClient, 'reportSyncFailure');
+
+    likeMenuSafely(input);
+    await new Promise(r => setTimeout(r, 0));
+
+    expect(reportSpy).toHaveBeenCalled();
   });
 });

@@ -23,7 +23,7 @@ import {HeartIcon as HeartSolidIcon} from '@heroicons/react/24/solid';
 import {cacheKey, useRecipe} from '@/lib/recipe';
 import {useIngredients} from '@/lib/ingredients';
 import {displayIngredientName, ingredientStatus} from '@/lib/shopping';
-import {likedMenuKey, likeMenu, unlikeMenu, useIsLiked, type LikedMenuEntry} from '@/lib/liked-menu';
+import {likedMenuKey, likeMenuSafely, unlikeMenu, useIsLiked, type LikedMenuEntry} from '@/lib/liked-menu';
 import type {Meal} from '@/lib/sample-data';
 import type {AiRecipe} from '@/lib/recipe-schema';
 
@@ -86,7 +86,7 @@ function LikeToggle({
       icon={<Icon icon={isLiked ? HeartSolidIcon : HeartOutlineIcon} color={isLiked ? 'error' : 'secondary'} />}
       variant="ghost"
       size="sm"
-      onClick={() => (isLiked ? unlikeMenu(itemKey) : likeMenu({itemKey, ...onLike()}))}
+      onClick={() => (isLiked ? unlikeMenu(itemKey) : likeMenuSafely({itemKey, ...onLike()}))}
     />
   );
 }

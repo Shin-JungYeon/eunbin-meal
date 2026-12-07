@@ -158,7 +158,9 @@ function LikedMenuBody({entry, onClose}: {entry: LikedMenuEntry; onClose: () => 
 
   return (
     <VStack gap={4}>
-      <Text>{entry.summary}</Text>
+      {/* 곁들임은 summary와 steps[0]이 같은 문장(RecipeDialog.tsx에서 side.howTo를 그대로 둘 다에
+          넣음)이라, 요약 줄을 또 보여주면 "만드는 법"과 같은 문장이 두 번 나온다. 메인 메뉴만 보여준다. */}
+      {entry.kind === 'main' && <Text>{entry.summary}</Text>}
 
       {entry.ingredients.length > 0 && (
         <Section title="재료">

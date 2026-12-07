@@ -1,5 +1,5 @@
 import {useSyncExternalStore} from 'react';
-import {householdFetch} from './household-client';
+import {householdFetch, reportSyncFailure} from './household-client';
 import {collapseWhitespace, truncateNatural} from './text';
 
 // 좋아하는 메뉴: 레시피 상세 팝업의 하트로 표시한 메인/곁들임 레시피를 household 서버에 저장해 둔다.
@@ -105,6 +105,14 @@ export async function likeMenu(input: Omit<LikedMenuEntry, 'id' | 'createdAt'>):
   notify();
 }
 
+/** likeMenu를 호출하되, 실패해도 처리되지 않은 rejection을 남기지 않는다 — 호출하는 쪽(하트 토글)은
+ *  반환값을 기다리지 않고 "그냥 실행"만 하면 된다. 실패는 전역 동기화 실패 배너(reportSyncFailure,
+ *  AppFrame.tsx의 useSyncFailed)로만 알린다. 하트 하나 실패했다고 별도 에러 UI를 추가하기엔
+ *  무겁고, 이 앱의 다른 백그라운드 저장 실패(meal-plan 저장 등)도 같은 배너를 쓴다. */
+export function likeMenuSafely(input: Omit<LikedMenuEntry, 'id' | 'createdAt'>): void {
+  likeMenu(input).catch(() => reportSyncFailure());
+}
+
 /** 좋아요 하나를 지운다. 서버 삭제가 확인된 뒤에만 캐시에서 제거한다(참고 레시피의
  *  deleteReferenceRecipe와 동일한 이유 — 실패 시 되돌릴 방법이 없으므로 미리 빼지 않는다). */
 export function unlikeMenu(itemKey: string): void {
@@ -132,13 +140,30 @@ export function hydrateLikedMenus(entries: LikedMenuEntry[]): void {
 
 /** 프롬프트에 넣을 수 있도록 최신 max개를 {title, summary}로 추려 준다(참고 레시피의
  *  selectForPrompt와 같은 자리, 같은 길이 기준 — collapseWhitespace로 한 줄로 만든 뒤
- *  truncateNatural로 자연스러운 경계에서 자른다). */
+ *  truncateNatural로 자연스러운 경계에서 자른다). 좋아요는 끼니(occurrence)마다 독립적으로
+ *  저장되므로, 자주 나오는 같은 이름(예: 바나나)을 여러 번 좋아요 누르면 같은 이름이 여러 행으로
+ *  쌓일 수 있다 — 자르기 전에 이름 기준으로 중복을 제거(최신 것만 유지)해, 한 이름이 프롬프트의
+ *  제한된 자리를 여러 칸 차지해 다른 메뉴를 밀어내지 않게 한다. */
 export function selectLikedMenusForPrompt(max: number = MAX_PROMPT_LIKED_MENUS): {title: string; summary: string}[] {
-  return Object.values(cache)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, max)
-    .map(e => ({
-      title: truncateNatural(collapseWhitespace(e.name), PROMPT_TITLE_MAX),
-      summary: truncateNatural(collapseWhitespace(e.summary), PROMPT_SUMMARY_MAX),
-    }));
+  const sorted = Object.values(cache).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const seenNames = new Set<string>();
+  const deduped: LikedMenuEntry[] = [];
+  for (const entry of sorted) {
+    const normalizedName = collapseWhitespace(entry.name);
+    if (seenNames.has(normalizedName)) continue;
+    seenNames.add(normalizedName);
+    deduped.push(entry);
+  }
+
+  return deduped.slice(0, max).map(e => ({
+    title: truncateNatural(collapseWhitespace(e.name), PROMPT_TITLE_MAX),
+    summary: truncateNatural(collapseWhitespace(e.summary), PROMPT_SUMMARY_MAX),
+  }));
+}
+
+/** selectLikedMenusForPrompt를 구독형으로 쓴다(설정 화면의 프롬프트 미리보기처럼 캐시가 바뀔 때
+ *  마다 다시 계산해야 하는 화면용). 참고 레시피의 useReferenceRecipesForPrompt와 같은 자리. */
+export function useLikedMenusForPrompt(max: number = MAX_PROMPT_LIKED_MENUS): {title: string; summary: string}[] {
+  useValue();
+  return selectLikedMenusForPrompt(max);
 }
