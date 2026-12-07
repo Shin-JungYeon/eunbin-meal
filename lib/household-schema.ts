@@ -128,3 +128,21 @@ export const HouseholdTodoPatchBodySchema = z
   });
 
 export type HouseholdTodoPatchBody = z.infer<typeof HouseholdTodoPatchBodySchema>;
+
+export const MAX_LIKED_MENUS = 100;
+
+// 참고 레시피(ExtractedRecipeSchema)와 같은 원칙: 저장 시점엔 길이를 자르지 않는다 — "좋아요 누르는
+// 순간의 레시피 내용을 그대로 저장한다"는 목표와, AI가 생성하는 summary/steps/ingredients
+// (AiRecipeSchema)에 애초에 길이 제한이 없다는 점 때문에, 저장 스키마에 짧은 상한을 걸면 정상적인
+// 저장이 실패할 수 있다. 길이 제한은 프롬프트에 넣을 때만(lib/liked-menu.ts의
+// selectLikedMenusForPrompt) 적용한다. 개수(배열 길이)만 과도한 요청을 막기 위해 제한한다.
+export const HouseholdLikedMenuBodySchema = z.object({
+  itemKey: z.string().length(16),
+  kind: z.enum(['main', 'side']),
+  name: z.string().min(1),
+  summary: z.string(),
+  ingredients: z.array(z.object({name: z.string(), amount: z.string()})).max(60),
+  steps: z.array(z.string()).max(40),
+});
+
+export type HouseholdLikedMenuBody = z.infer<typeof HouseholdLikedMenuBodySchema>;

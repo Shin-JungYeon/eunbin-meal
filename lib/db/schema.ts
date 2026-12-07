@@ -1,4 +1,4 @@
-import {boolean, date, jsonb, pgTable, primaryKey, text, timestamp, uuid, varchar} from 'drizzle-orm/pg-core';
+import {boolean, date, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar} from 'drizzle-orm/pg-core';
 
 export const households = pgTable('households', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -59,3 +59,21 @@ export const recipeCache = pgTable('recipe_cache', {
   recipe: jsonb('recipe').notNull(),
   savedAt: timestamp('saved_at').notNull().defaultNow(),
 }, t => ({pk: primaryKey({columns: [t.householdId, t.cacheKey]})}));
+
+// 좋아하는 메뉴: 참고 레시피와 같은 이유(개별 추가/삭제 단위)로 행 단위로 둔다. itemKey는
+// lib/liked-menu.ts의 likedMenuKey(레시피 캐시 키 + 메인/곁들임 구분)를 16자로 해시한 값 —
+// 같은 끼니의 같은 항목에 다시 좋아요를 눌러도(연타) 행이 중복되지 않도록 유니크 제약을 건다.
+export const householdLikedMenus = pgTable('household_liked_menus', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  householdId: uuid('household_id').notNull()
+    .references(() => households.id, {onDelete: 'cascade'}),
+  itemKey: varchar('item_key', {length: 16}).notNull(),
+  kind: varchar('kind', {length: 10}).notNull(), // 'main' | 'side'
+  name: text('name').notNull(),
+  summary: text('summary').notNull(),
+  ingredients: jsonb('ingredients').notNull(), // {name, amount}[] (곁들임은 [])
+  steps: jsonb('steps').notNull(), // string[] (곁들임은 [howTo] 하나)
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+}, t => ({
+  uniqueItem: uniqueIndex('household_liked_menus_household_item_key').on(t.householdId, t.itemKey),
+}));

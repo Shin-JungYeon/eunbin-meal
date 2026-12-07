@@ -3,6 +3,7 @@ import {
   HouseholdImportRequestSchema,
   HouseholdIngredientsBodySchema,
   HouseholdJoinRequestSchema,
+  HouseholdLikedMenuBodySchema,
   HouseholdMealPlanBodySchema,
   HouseholdRecipeCacheBodySchema,
   HouseholdReferenceRecipeBodySchema,
@@ -173,6 +174,34 @@ describe('HouseholdTodoBodySchema', () => {
   it('rejects a malformed dueDate', () => {
     const body = {dueDate: '2026-13-01', text: '소고기 해동'};
     expect(HouseholdTodoBodySchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('HouseholdLikedMenuBodySchema', () => {
+  const base = {
+    itemKey: 'a'.repeat(16),
+    kind: 'main' as const,
+    name: '소고기 애호박죽',
+    summary: '아이가 잘 먹는 부드러운 죽',
+    ingredients: [{name: '소고기', amount: '30g'}],
+    steps: ['재료를 손질한다', '끓인다'],
+  };
+
+  it('accepts a well-formed body', () => {
+    expect(HouseholdLikedMenuBodySchema.safeParse(base).success).toBe(true);
+  });
+
+  it('rejects an itemKey that is not exactly 16 characters', () => {
+    expect(HouseholdLikedMenuBodySchema.safeParse({...base, itemKey: 'short'}).success).toBe(false);
+  });
+
+  it('rejects a kind outside main/side', () => {
+    expect(HouseholdLikedMenuBodySchema.safeParse({...base, kind: 'dessert'}).success).toBe(false);
+  });
+
+  it('does not reject a very long summary (storage is never truncated)', () => {
+    const longSummary = '맛있는 메뉴입니다. '.repeat(100);
+    expect(HouseholdLikedMenuBodySchema.safeParse({...base, summary: longSummary}).success).toBe(true);
   });
 });
 
