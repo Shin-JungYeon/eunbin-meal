@@ -31,3 +31,14 @@ export function useResetCheckedOnWeekChange(currentWeekStart: string | null): vo
     if (currentWeekStart !== null) resetCheckedIfWeekChanged(currentWeekStart);
   }, [currentWeekStart]);
 }
+
+// 장보기 목록에서 "삭제"한(완전히 숨긴) 재료 이름(정규화 키) — 이 기기에만 저장된다.
+// AI가 같은 재료를 "감자전분"/"감자전분 또는 쌀가루"/"전분가루"처럼 매번 다르게 표현하면
+// normalizeIngredientName로도 하나로 안 묶여 목록에 거의 같은 줄이 여러 개 생길 수 있다 —
+// 이 경우 사용자가 직접 "이 표현은 필요 없다"고 지워 둘 수 있게 한다. 체크(샀음)와 달리
+// 주가 바뀌어도 비우지 않는다: 같은 표현이 다음에 또 나와도 계속 숨기는 게 이 기능의 목적이라서,
+// 매주 다시 지워야 한다면 애초에 만든 이유가 없어진다. 체크처럼 냉장고 재료에는 영향을 주지 않는다
+// (삭제 ≠ "샀음" — 그냥 이 줄을 보고 싶지 않다는 뜻일 뿐).
+export const dismissedStore = createLocalStore<string[]>('eunbin-meal:shopping-dismissed:v1', [], raw =>
+  Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [],
+);

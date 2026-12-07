@@ -11,10 +11,11 @@ import {Text} from '@astryxdesign/core/Text';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {Button} from '@astryxdesign/core/Button';
+import {IconButton} from '@astryxdesign/core/IconButton';
 import {Icon} from '@astryxdesign/core/Icon';
-import {SparklesIcon} from '@heroicons/react/24/outline';
+import {SparklesIcon, TrashIcon} from '@heroicons/react/24/outline';
 import {SHEET_QUERY} from '@/components/RecipeDialog';
-import {checkedStore, useResetCheckedOnWeekChange} from '@/lib/shopping-checked';
+import {checkedStore, dismissedStore, useResetCheckedOnWeekChange} from '@/lib/shopping-checked';
 import {useCachedRecipes, useBulkFetchStatus, fetchMissingRecipes} from '@/lib/recipe';
 import {useIngredients} from '@/lib/ingredients';
 import {displayIngredientName, ingredientStatus, normalizeIngredientName} from '@/lib/shopping';
@@ -49,6 +50,7 @@ function buildShoppingGroups(
   fridge: string[],
   pantry: string[],
   checked: Set<string>,
+  dismissed: Set<string>,
 ): ShoppingGroup[] {
   const groups = new Map<string, ShoppingGroup>();
   weekMeals.forEach(({when, weekIndex}, i) => {
@@ -56,6 +58,9 @@ function buildShoppingGroups(
     if (!recipe) return;
     for (const item of recipe.ingredients) {
       const key = normalizeIngredientName(item.name);
+      // 사용자가 목록에서 지운 표현(AI가 같은 재료를 다르게 표현해 거의 같은 줄이 또 생기는 경우)은
+      // 샀음/구매 필요 여부와 상관없이 항상 숨긴다. 냉장고 재료에는 영향을 주지 않는다.
+      if (dismissed.has(key)) continue;
       // 체크해서 냉장고로 넘어간 재료는 상태가 바뀌어도 (샀다는 표시로) 계속 보여 준다.
       if (ingredientStatus(item.name, fridge, pantry) !== 'buy' && !checked.has(key)) continue;
       const displayName = displayIngredientName(item.name);
@@ -111,12 +116,14 @@ function ShoppingListBody({weeks}: {weeks: DayPlan[][]}) {
   const {fridge, pantry, setFridge} = useIngredients();
   const [checkedKeys, setCheckedKeys] = checkedStore.useValue();
   const checked = new Set(checkedKeys);
+  const [dismissedKeys, setDismissedKeys] = dismissedStore.useValue();
+  const dismissed = new Set(dismissedKeys);
   const bulkFetchStatus = useBulkFetchStatus();
 
   const weekMeals = flattenWeeks(weeks);
   const recipes = useCachedRecipes(weekMeals.map(w => w.meal));
   const openedCount = recipes.filter(Boolean).length;
-  const groups = buildShoppingGroups(weekMeals, recipes, fridge, pantry, checked);
+  const groups = buildShoppingGroups(weekMeals, recipes, fridge, pantry, checked, dismissed);
 
   // 안 열어본 끼니의 레시피를 차례로 불러온다. 팝업을 닫아도 끝까지 진행되고,
   // 하나씩 끝날 때마다 캐시에 반영돼 (열려 있다면) 목록이 바로 갱신된다.
@@ -139,6 +146,11 @@ function ShoppingListBody({weeks}: {weeks: DayPlan[][]}) {
     } else {
       setFridge(fridge.filter(name => name !== group.displayName));
     }
+  };
+
+  // 냉장고에는 손대지 않고 목록에서만 영구히 숨긴다(체크=샀음과는 다른, 별개의 동작).
+  const dismiss = (group: ShoppingGroup) => {
+    setDismissedKeys([...new Set([...dismissedKeys, group.key])]);
   };
 
   return (
@@ -188,6 +200,7 @@ function ShoppingListBody({weeks}: {weeks: DayPlan[][]}) {
                 ingredientStatus(group.displayName, fridge, pantry) !== 'buy'
               }
               onToggle={isChecked => toggle(group, isChecked)}
+              onDismiss={() => dismiss(group)}
             />
           ))}
         </List>
@@ -206,10 +219,12 @@ function ShoppingListRow({
   group,
   isChecked,
   onToggle,
+  onDismiss,
 }: {
   group: ShoppingGroup;
   isChecked: boolean;
   onToggle: (isChecked: boolean) => void;
+  onDismiss: () => void;
 }) {
   const checkboxRef = useRef<HTMLInputElement>(null);
 
@@ -223,6 +238,15 @@ function ShoppingListRow({
           isLabelHidden
           value={isChecked}
           onChange={onToggle}
+        />
+      }
+      endContent={
+        <IconButton
+          label={`'${group.displayName}' 목록에서 삭제`}
+          icon={<Icon icon={TrashIcon} />}
+          variant="ghost"
+          size="sm"
+          onClick={onDismiss}
         />
       }
       label={
