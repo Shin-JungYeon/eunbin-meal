@@ -56,6 +56,7 @@ export function buildMealPrompt(
   months: number | null,
   ingredients?: PromptIngredients,
   referenceRecipes?: {title: string; summary: string}[],
+  likedMenus?: {title: string; summary: string}[],
 ): string[] {
   const name = settings.childName.trim() || '아이';
   const lines: string[] = [];
@@ -90,6 +91,11 @@ export function buildMealPrompt(
   if (referenceRecipes && referenceRecipes.length > 0) {
     lines.push('참고 레시피 목록 (가능하면 이 중에서 메뉴를 고르거나 활용해 주세요):');
     referenceRecipes.forEach(r => lines.push(`- ${r.title}: ${r.summary}`));
+  }
+
+  if (likedMenus && likedMenus.length > 0) {
+    lines.push('아이가 좋아했던 메뉴 목록 (가능하면 자주 넣어 주세요):');
+    likedMenus.forEach(m => lines.push(`- ${m.title}: ${m.summary}`));
   }
 
   return lines;

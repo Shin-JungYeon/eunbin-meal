@@ -7,6 +7,7 @@ import {checkedStore} from './shopping-checked';
 import type {DayPlan, Meal} from './sample-data';
 import type {MealPlanRequest, MealPlanResponse, MealReplacement, SlotKey, Weekday} from './meal-plan-schema';
 import {readReferenceRecipesForPrompt} from './reference-recipe';
+import {selectLikedMenusForPrompt} from './liked-menu';
 
 export type GeneratedPlan = {
   days: DayPlan[];
@@ -168,6 +169,7 @@ function buildBaseRequest(today: string): MealPlanRequest {
     },
     ingredients: ingredientsStore.read(),
     referenceRecipes: readReferenceRecipesForPrompt(),
+    likedMenus: selectLikedMenusForPrompt(),
   };
 }
 
