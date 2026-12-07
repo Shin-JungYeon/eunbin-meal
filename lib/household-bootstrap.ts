@@ -8,6 +8,8 @@ import {hydrateReferenceRecipes} from './reference-recipe';
 import {settingsStore} from './settings';
 import {ingredientsStore} from './ingredients';
 import {hydrateMealPlans, snapshotMealPlanVersions} from './meal-plan';
+import type {LikedMenuEntry} from './liked-menu';
+import {hydrateLikedMenus} from './liked-menu';
 import {onRefresh} from './synced-store';
 import type {TodoEntry} from './todo';
 import {hydrateTodos} from './todo';
@@ -22,6 +24,7 @@ type HouseholdBootstrapResponse =
       referenceRecipes: ReferenceRecipeEntry[];
       recipeCache: Record<string, CachedRecipe>;
       todos: TodoEntry[];
+      likedMenus: LikedMenuEntry[];
     }
   | {ok: false; error: string};
 
@@ -46,6 +49,7 @@ export async function bootstrapHousehold(): Promise<void> {
   hydrateReferenceRecipes(data.referenceRecipes);
   hydrateRecipeCache(data.recipeCache);
   hydrateTodos(data.todos);
+  hydrateLikedMenus(data.likedMenus);
 }
 
 export type BootstrapStatus = 'idle' | 'loading' | 'ready' | 'error';

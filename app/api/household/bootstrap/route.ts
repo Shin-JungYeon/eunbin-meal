@@ -3,6 +3,7 @@ import {addDays, mondayOf, toLocalIso} from '@/lib/age';
 import {db} from '@/lib/db/client';
 import {
   householdIngredients,
+  householdLikedMenus,
   householdMealPlans,
   householdSettings,
   householdTodos,
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
   // 화면이 "이번 주"/"다음 주" 두 장을 동시에 보여주므로, 둘 다 한 번에 내려준다.
   const weekStarts = [toLocalIso(monday), addDays(monday, 7)];
 
-  const [settingsRows, ingredientsRows, mealPlanRows, referenceRecipeRows, recipeCacheRows, todoRows] =
+  const [settingsRows, ingredientsRows, mealPlanRows, referenceRecipeRows, recipeCacheRows, todoRows, likedMenuRows] =
     await Promise.all([
       db.select().from(householdSettings).where(eq(householdSettings.householdId, household.id)),
       db.select().from(householdIngredients).where(eq(householdIngredients.householdId, household.id)),
@@ -64,6 +65,8 @@ export async function GET(request: Request) {
       db.select().from(recipeCache).where(eq(recipeCache.householdId, household.id)),
       // 할 일은 식단처럼 주 단위가 아니라 가구 전체 기간에 걸쳐 쌓이므로 날짜 필터를 걸지 않는다.
       db.select().from(householdTodos).where(eq(householdTodos.householdId, household.id)),
+      // 좋아하는 메뉴도 할 일처럼 주 단위가 아니라 가구 전체 기간에 걸쳐 쌓이므로 날짜 필터를 걸지 않는다.
+      db.select().from(householdLikedMenus).where(eq(householdLikedMenus.householdId, household.id)),
     ]);
 
   const settings = (settingsRows[0]?.data as HouseholdSettingsBody | undefined) ?? DEFAULT_SETTINGS;
@@ -89,6 +92,17 @@ export async function GET(request: Request) {
     done: row.done,
   }));
 
+  const responseLikedMenus = likedMenuRows.map(row => ({
+    id: row.id,
+    itemKey: row.itemKey,
+    kind: row.kind,
+    name: row.name,
+    summary: row.summary,
+    ingredients: row.ingredients,
+    steps: row.steps,
+    createdAt: row.createdAt.toISOString(),
+  }));
+
   return Response.json({
     ok: true,
     settings,
@@ -97,5 +111,6 @@ export async function GET(request: Request) {
     referenceRecipes: responseReferenceRecipes,
     recipeCache: responseRecipeCache,
     todos: responseTodos,
+    likedMenus: responseLikedMenus,
   });
 }
