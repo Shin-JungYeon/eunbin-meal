@@ -5,6 +5,7 @@ import {BottomSheet} from '@astryxdesign/core/BottomSheet';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {VStack} from '@astryxdesign/core/VStack';
+import {HStack} from '@astryxdesign/core/HStack';
 import {StackItem} from '@astryxdesign/core/Stack';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Text} from '@astryxdesign/core/Text';
@@ -13,13 +14,16 @@ import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {Divider} from '@astryxdesign/core/Divider';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
+import {IconButton} from '@astryxdesign/core/IconButton';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {Center} from '@astryxdesign/core/Center';
 import {Icon} from '@astryxdesign/core/Icon';
-import {ShoppingCartIcon, CheckCircleIcon} from '@heroicons/react/24/outline';
-import {useRecipe} from '@/lib/recipe';
+import {ShoppingCartIcon, CheckCircleIcon, HeartIcon as HeartOutlineIcon} from '@heroicons/react/24/outline';
+import {HeartIcon as HeartSolidIcon} from '@heroicons/react/24/solid';
+import {cacheKey, useRecipe} from '@/lib/recipe';
 import {useIngredients} from '@/lib/ingredients';
 import {displayIngredientName, ingredientStatus} from '@/lib/shopping';
+import {likedMenuKey, likeMenu, unlikeMenu, useIsLiked, type LikedMenuEntry} from '@/lib/liked-menu';
 import type {Meal} from '@/lib/sample-data';
 import type {AiRecipe} from '@/lib/recipe-schema';
 
@@ -63,10 +67,34 @@ export function RecipeDialog({open, onClose}: {open: OpenMeal | null; onClose: (
   );
 }
 
+/** 하트 토글 하나(메인 메뉴 또는 곁들임 하나). 누르는 순간 저장할 내용을 onLike가 돌려준다 —
+ *  "좋아요 = 항상 똑같은 레시피가 재현됨"이 아니라 "그 순간의 레시피를 기억해 둔 것"이라, 같은
+ *  이름이 나중에 다른 곁들임으로 다시 나오면(itemKey가 달라짐) 별개의, 기본 꺼진 하트로 시작한다. */
+function LikeToggle({
+  itemKey,
+  label,
+  onLike,
+}: {
+  itemKey: string;
+  label: string;
+  onLike: () => Omit<LikedMenuEntry, 'id' | 'createdAt' | 'itemKey'>;
+}) {
+  const isLiked = useIsLiked(itemKey);
+  return (
+    <IconButton
+      label={label}
+      icon={<Icon icon={isLiked ? HeartSolidIcon : HeartOutlineIcon} color={isLiked ? 'error' : 'secondary'} />}
+      variant="ghost"
+      size="sm"
+      onClick={() => (isLiked ? unlikeMenu(itemKey) : likeMenu({itemKey, ...onLike()}))}
+    />
+  );
+}
+
 function RecipeBody({meal}: {meal: Meal}) {
   const {recipe, isLoading, error, retry} = useRecipe(meal);
 
-  if (recipe) return <RecipeContent recipe={recipe} />;
+  if (recipe) return <RecipeContent meal={meal} recipe={recipe} />;
 
   if (error) {
     return (
@@ -152,9 +180,23 @@ function IngredientList({ingredients}: {ingredients: AiRecipe['ingredients']}) {
   );
 }
 
-function RecipeContent({recipe}: {recipe: AiRecipe}) {
+function RecipeContent({meal, recipe}: {meal: Meal; recipe: AiRecipe}) {
+  const mealKey = cacheKey(meal);
   return (
     <VStack gap={4}>
+      <HStack justify="end">
+        <LikeToggle
+          itemKey={likedMenuKey(mealKey, 'main', '')}
+          label={`${meal.menu} 좋아요`}
+          onLike={() => ({
+            kind: 'main',
+            name: meal.menu,
+            summary: recipe.summary,
+            ingredients: recipe.ingredients,
+            steps: recipe.steps,
+          })}
+        />
+      </HStack>
       <Text>{recipe.summary}</Text>
 
       <MetadataList>
@@ -191,6 +233,13 @@ function RecipeContent({recipe}: {recipe: AiRecipe}) {
                 key={side.name}
                 label={<Text weight="semibold">{side.name}</Text>}
                 description={wrap(side.howTo)}
+                endContent={
+                  <LikeToggle
+                    itemKey={likedMenuKey(mealKey, 'side', side.name)}
+                    label={`${side.name} 좋아요`}
+                    onLike={() => ({kind: 'side', name: side.name, summary: side.howTo, ingredients: [], steps: [side.howTo]})}
+                  />
+                }
               />
             ))}
           </List>
